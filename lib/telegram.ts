@@ -21,7 +21,7 @@ export async function publicarVideoTelegram(
   legenda: string
 ) {
   const respVideo = await fetch(urlVideoPublica);
-  if (!respVideo.ok) throw new Error("Não consegui baixar o vídeo pra enviar ao Telegram");
+  if (!respVideo.ok) throw new Error(`Não consegui baixar o vídeo pra enviar ao Telegram (HTTP ${respVideo.status})`);
   const bytes = await respVideo.arrayBuffer();
 
   const form = new FormData();
@@ -47,7 +47,7 @@ export async function publicarFotoTelegram(
   legenda: string
 ) {
   const respImg = await fetch(urlImagem);
-  if (!respImg.ok) throw new Error("Não consegui baixar a foto pra enviar ao Telegram");
+  if (!respImg.ok) throw new Error(`Não consegui baixar a foto pra enviar ao Telegram (HTTP ${respImg.status})`)
   const bytes = await respImg.arrayBuffer();
 
   const form = new FormData();

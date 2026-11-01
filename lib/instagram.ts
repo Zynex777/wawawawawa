@@ -129,7 +129,8 @@ export async function publicarReel(
     }
     if (status === "ERROR" || status === "EXPIRED") {
       throw new Error(
-        `O Instagram recusou o vídeo (${detalhe ?? status}). Confira se é MP4/H.264, entre 3s e 15min.`
+        `O Instagram recusou o vídeo (${detalhe ?? status}). Causas comuns: ele não conseguiu baixar o arquivo do link, ` +
+          `ou o vídeo está fora do aceito (3s a 15min, 23 a 60 quadros por segundo).`
       );
     }
   }

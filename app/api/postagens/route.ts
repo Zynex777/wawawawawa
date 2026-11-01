@@ -7,6 +7,7 @@ import { publicarVideoTikTok } from "@/lib/tiktok";
 import { publicarVideoTelegram, publicarFotoTelegram } from "@/lib/telegram";
 import { publicarReel, publicarFoto, renovarToken, statusContainer, publicarContainer } from "@/lib/instagram";
 import { montarLegendaComLink } from "@/lib/legenda";
+import { garantirBucketVideos } from "@/lib/supabase-admin";
 import { publicarPost as publicarThreads, finalizarPostPendente as finalizarThreads, renovarToken as renovarThreads } from "@/lib/threads";
 
 export const dynamic = "force-dynamic";
@@ -141,6 +142,7 @@ export async function POST(req: Request) {
     const video = await prisma.video.findUnique({ where: { id: videoId } });
     if (!video) return NextResponse.json({ erro: "Vídeo não encontrado" }, { status: 404 });
 
+    await garantirBucketVideos().catch(() => {});
     const canais = await prisma.canal.findMany({ where: { id: { in: canalIds } } });
     const legendaComLink = montarLegendaComLink(video.legenda, video.linkAfiliado);
 

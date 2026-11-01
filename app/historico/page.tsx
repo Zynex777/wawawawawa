@@ -31,7 +31,8 @@ const cores: Record<string, string> = {
 };
 
 export default function Historico() {
-  const { postagens, videos, canais, marcarPostagem } = useApp();
+  const { postagens, videos, canais, marcarPostagem, postarEm } = useApp();
+  const [tentando, setTentando] = useState<string | null>(null);
   const [aberta, setAberta] = useState<string | null>(null);
   const [copiado, setCopiado] = useState<string | null>(null);
 
@@ -87,6 +88,24 @@ export default function Historico() {
 
               {p.status === "falhou" && p.erro && (
                 <p className="mt-1 text-xs text-coral">{p.erro}</p>
+              )}
+              {p.status === "falhou" && video && canal && (
+                <button
+                  disabled={tentando === p.id}
+                  onClick={async () => {
+                    setTentando(p.id);
+                    try {
+                      await postarEm(video.id, [canal.id]);
+                    } catch (e: any) {
+                      alert(e.message);
+                    } finally {
+                      setTentando(null);
+                    }
+                  }}
+                  className="mt-2 rounded-md border border-line px-3 py-1 text-xs font-semibold disabled:opacity-50"
+                >
+                  {tentando === p.id ? "Tentando…" : "Tentar de novo"}
+                </button>
               )}
 
               {expandido && (

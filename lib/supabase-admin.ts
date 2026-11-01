@@ -13,15 +13,22 @@ export function supabaseAdmin() {
   return createClient(url, chave);
 }
 
-export async function garantirBucketVideos() {
+// Garante que o bucket existe E é público. Antes só deixava público quando criava;
+// um bucket criado na mão (privado) ficava privado e os links dos vídeos davam erro.
+export async function garantirBucketVideos(): Promise<{ criado: boolean; tornouPublico: boolean }> {
   const supabase = supabaseAdmin();
   const { data } = await supabase.storage.getBucket(BUCKET_VIDEOS);
+
   if (!data) {
-    const { error } = await supabase.storage.createBucket(BUCKET_VIDEOS, {
-      public: true,
-      fileSizeLimit: "200MB",
-    });
-    // Ignora erro de "já existe" (corrida entre requisições simultâneas na primeira vez)
+    const { error } = await supabase.storage.createBucket(BUCKET_VIDEOS, { public: true });
     if (error && !error.message.includes("already exists")) throw error;
+    return { criado: true, tornouPublico: false };
   }
+
+  if (!data.public) {
+    const { error } = await supabase.storage.updateBucket(BUCKET_VIDEOS, { public: true });
+    if (error) throw error;
+    return { criado: false, tornouPublico: true };
+  }
+  return { criado: false, tornouPublico: false };
 }

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { publicarNoCanal } from "@/lib/publicar";
+import { garantirBucketVideos } from "@/lib/supabase-admin";
+import { statusContainer, publicarContainer } from "@/lib/instagram";
+import { finalizarPostPendente } from "@/lib/threads";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,13 +20,55 @@ async function executar(req: Request) {
   }
 
   const agora = new Date();
+  await garantirBucketVideos().catch(() => {}); // bucket privado = links de vídeo quebrados
+
+  // 1) Destrava posts que ficaram "Publicando…" (a função foi encerrada no meio): volta pra fila
+  const presos = await prisma.postagem.updateMany({
+    where: { status: "em_execucao", agendadaPara: { lt: new Date(agora.getTime() - 15 * 60e3) } },
+    data: { status: "agendada" },
+  });
+
+  // 2) Termina os posts de Instagram/Threads que estavam processando a mídia
+  const pendentes = await prisma.postagem.findMany({
+    where: { status: "pendente", externoId: { not: null }, canal: { rede: { in: ["instagram", "threads"] } } },
+    include: { canal: true },
+    take: 10,
+  });
+  let finalizados = 0;
+  for (const p of pendentes) {
+    try {
+      const token = p.canal.accessToken!;
+      if (p.canal.rede === "threads") {
+        if ((await finalizarPostPendente(p.canal.contaId!, token, p.externoId!)) === "publicado") {
+          await prisma.postagem.update({ where: { id: p.id }, data: { status: "publicado", dataPostada: new Date() } });
+          finalizados++;
+        }
+      } else {
+        const { status, detalhe } = await statusContainer(p.externoId!, token);
+        if (status === "FINISHED") {
+          await publicarContainer(p.canal.contaId!, token, p.externoId!);
+          await prisma.postagem.update({ where: { id: p.id }, data: { status: "publicado", dataPostada: new Date() } });
+          finalizados++;
+        } else if (status === "ERROR" || status === "EXPIRED") {
+          await prisma.postagem.update({
+            where: { id: p.id },
+            data: { status: "falhou", erro: `O Instagram recusou a mídia (${detalhe ?? status})` },
+          });
+        }
+      }
+    } catch (e: any) {
+      await prisma.postagem.update({ where: { id: p.id }, data: { status: "falhou", erro: e.message ?? "Falha ao finalizar" } });
+    }
+  }
+
+  // 3) Publica as tarefas da hora
   const due = await prisma.postagem.findMany({
     where: { status: "agendada", agendadaPara: { lte: agora } },
     orderBy: { agendadaPara: "asc" },
     take: POR_EXECUCAO,
   });
 
-  const resumo = { publicadas: 0, pendentes: 0, falhas: 0, ignoradas: 0 };
+  const resumo = { destravadas: presos.count, finalizadas: finalizados, publicadas: 0, pendentes: 0, falhas: 0, ignoradas: 0 };
 
   for (const tarefa of due) {
     // Trava: só quem conseguir mudar o status pra "em_execucao" publica. Evita duplicar.
@@ -47,7 +92,7 @@ async function executar(req: Request) {
       continue;
     }
 
-    const r = await publicarNoCanal(canal, video, tarefa.textoGerado);
+    const r = await publicarNoCanal(canal, video, tarefa.textoGerado, { aguardar: false });
 
     if (r.estado === "publicado") {
       await prisma.postagem.update({

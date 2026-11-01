@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
-import { publicarVideoNaPagina, publicarFotoNaPagina } from "@/lib/facebook";
+import { publicarVideoNaPagina, publicarFotoNaPagina, publicarVideoNaPaginaPorArquivo } from "@/lib/facebook";
+import { checarEReparar } from "@/lib/midia";
 import { publicarVideoTikTok } from "@/lib/tiktok";
 import { publicarVideoTelegram, publicarFotoTelegram } from "@/lib/telegram";
 import { publicarReel, publicarFoto, renovarToken as renovarIG } from "@/lib/instagram";
@@ -48,17 +49,34 @@ async function tokenAtual(canal: CanalPublicacao): Promise<string> {
 export async function publicarNoCanal(
   canal: CanalPublicacao,
   video: VideoPublicacao,
-  texto: string
+  texto: string,
+  opcoes: { aguardar?: boolean } = { aguardar: true }
 ): Promise<ResultadoPublicacao> {
+  // Agendador não espera o processamento: senão estoura o tempo da função e trava o post
+  const limiteMs = opcoes.aguardar === false ? 0 : undefined;
   if (!canal.conectado || !canal.accessToken) {
     return { estado: "falhou", erro: "Canal desconectado" };
   }
   const tipo: "video" | "foto" | null = video.urlArquivo ? "video" : video.urlImagem ? "foto" : null;
 
   try {
+    // Antes de chamar qualquer rede, confere se o arquivo abre. Se estiver bloqueado,
+    // tenta consertar o bucket; se não der, avisa o motivo real em vez de um erro vago.
+    if (tipo) {
+      const check = await checarEReparar(tipo === "video" ? video.urlArquivo! : video.urlImagem!);
+      if (!check.ok) return { estado: "falhou", erro: check.erro };
+    }
+
     if (canal.rede === "facebook" && canal.contaId && tipo) {
-      if (tipo === "video") await publicarVideoNaPagina(canal.contaId, canal.accessToken, video.urlArquivo!, texto);
-      else await publicarFotoNaPagina(canal.contaId, canal.accessToken, video.urlImagem!, texto);
+      if (tipo === "video") {
+        try {
+          await publicarVideoNaPagina(canal.contaId, canal.accessToken, video.urlArquivo!, texto);
+        } catch (e: any) {
+          // O Facebook não conseguiu baixar pelo link: envia o arquivo direto
+          if (!/fetch video|file from url/i.test(e?.message ?? "")) throw e;
+          await publicarVideoNaPaginaPorArquivo(canal.contaId, canal.accessToken, video.urlArquivo!, texto);
+        }
+      } else await publicarFotoNaPagina(canal.contaId, canal.accessToken, video.urlImagem!, texto);
       return { estado: "publicado" };
     }
 
@@ -72,8 +90,8 @@ export async function publicarNoCanal(
       const token = await tokenAtual(canal);
       const r =
         tipo === "video"
-          ? await publicarReel(canal.contaId, token, video.urlArquivo!, texto)
-          : await publicarFoto(canal.contaId, token, video.urlImagem!, texto);
+          ? await publicarReel(canal.contaId, token, video.urlArquivo!, texto, limiteMs)
+          : await publicarFoto(canal.contaId, token, video.urlImagem!, texto, limiteMs);
       return r.resultado === "publicado"
         ? { estado: "publicado" }
         : { estado: "pendente", externoId: r.containerId };
@@ -87,6 +105,7 @@ export async function publicarNoCanal(
         texto,
         urlVideo: tipo === "video" ? video.urlArquivo! : undefined,
         urlImagem: tipo === "foto" ? video.urlImagem! : undefined,
+        limiteMs,
       });
       return r.resultado === "publicado"
         ? { estado: "publicado" }

@@ -69,6 +69,21 @@ export default function AdminPainel() {
     }
   }
 
+  const [diag, setDiag] = useState<any>(null);
+  const [testando, setTestando] = useState(false);
+  async function testarMidias() {
+    setTestando(true);
+    setDiag(null);
+    try {
+      const res = await fetch("/api/admin/diagnostico");
+      setDiag(await res.json());
+    } catch {
+      setDiag({ erro: "Não consegui rodar o teste" });
+    } finally {
+      setTestando(false);
+    }
+  }
+
   async function sair() {
     await fetch("/api/admin/logout", { method: "POST" });
     router.push("/admin/login");
@@ -104,6 +119,30 @@ export default function AdminPainel() {
         Cole aqui as credenciais de cada rede pra testar a conexão antes de deixar automático pros
         usuários. Isso não afeta o app enquanto a integração real dessa rede não estiver implementada.
       </p>
+
+      <div className="mt-6 rounded-md border border-line p-4">
+        <p className="text-sm font-semibold">Testar vídeos e fotos</p>
+        <p className="mt-1 text-xs text-muted">
+          Confere se os arquivos dos produtos abrem pela internet (é o que o Facebook, o Instagram e o Telegram
+          precisam). Se o bucket do Supabase estiver privado, o teste já deixa público.
+        </p>
+        <button onClick={testarMidias} disabled={testando} className="mt-3 rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-paper disabled:opacity-50">
+          {testando ? "Testando…" : "Testar agora"}
+        </button>
+        {diag && (
+          <div className="mt-3 space-y-1 text-xs">
+            {diag.erro && <p className="text-coral">{diag.erro}</p>}
+            {diag.bucket?.erro && <p className="text-coral">Storage: {diag.bucket.erro}</p>}
+            {diag.bucket?.tornouPublico && <p className="font-semibold text-success">O bucket estava privado e agora está público.</p>}
+            {diag.bucket && !diag.bucket.erro && !diag.bucket.tornouPublico && <p className="text-success">Bucket público.</p>}
+            {diag.testes?.map((t: any, i: number) => (
+              <p key={i} className={t.ok ? "text-muted" : "text-coral"}>
+                {t.ok ? "✓" : "✗"} {t.tipo} · {t.produto.slice(0, 40)} · {t.detalhe}
+              </p>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div className="mt-8 space-y-5">
         {canais.map((canal) => (

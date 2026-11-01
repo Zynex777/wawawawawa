@@ -81,6 +81,12 @@ configurada ou os créditos acabarem, o app avisa e você pode colar o texto de 
 Em Vídeos e no Histórico há um botão "Abrir página do produto" que abre o link de afiliado.
 Na legenda, o link aparece no texto (Facebook e Telegram deixam clicável; Instagram não).
 
+## Se um post falhar por "não consegui baixar o vídeo" / "Unable to fetch video file"
+
+Quase sempre é o bucket `videos` do Supabase estar privado (os links dos vídeos dão erro pra qualquer rede).
+O app agora conserta isso sozinho antes de publicar. Pra conferir na hora: `/admin` > **Testar agora**.
+Depois, no Histórico, toque em **Tentar de novo** nos posts que falharam.
+
 ## Limites
 
 - Vídeo até 50MB (vídeos acima de 20MB são compactados no celular antes de subir)

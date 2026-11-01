@@ -96,3 +96,29 @@ export async function publicarFotoNaPagina(
   if (!res.ok) throw new Error(data?.error?.message ?? "Falha ao publicar a foto no Facebook");
   return data as { id: string; post_id?: string };
 }
+
+// Plano B: quando o Facebook não consegue baixar o vídeo pelo link, o nosso servidor baixa
+// e envia o arquivo direto.
+export async function publicarVideoNaPaginaPorArquivo(
+  idPagina: string,
+  tokenPagina: string,
+  urlVideo: string,
+  legenda?: string
+) {
+  const resp = await fetch(urlVideo);
+  if (!resp.ok) throw new Error(`Não consegui baixar o vídeo pra enviar ao Facebook (HTTP ${resp.status})`);
+  const bytes = await resp.arrayBuffer();
+
+  const form = new FormData();
+  form.append("access_token", tokenPagina);
+  form.append("description", legenda ?? "");
+  form.append("source", new Blob([bytes], { type: "video/mp4" }), "video.mp4");
+
+  const res = await fetch(`https://graph-video.facebook.com/${VERSAO_API}/${idPagina}/videos`, {
+    method: "POST",
+    body: form,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message ?? "Falha ao enviar o vídeo ao Facebook");
+  return data as { id: string };
+}

@@ -1,8 +1,8 @@
 // Gera o texto do post a partir dos dados reais do produto.
 // Nunca inventa preço, desconto ou benefício: linha sem dado simplesmente some.
 
-const DISCLOSURE =
-  "Este é um link de afiliado. Posso receber uma comissão pelas compras realizadas por meio dele, sem custo adicional para você.";
+// Identificação de afiliado: curta, mas presente em todo post
+const DISCLOSURE = "🔗 Link de afiliado";
 
 type Info = { nome: string; preco?: string; descricao?: string; marca?: string };
 
@@ -143,6 +143,17 @@ const MODELOS: Array<(i: Info, link: string) => Array<string | undefined>> = [
 
 export const TOTAL_MODELOS = MODELOS.length;
 
+// Frases que motivam sem prometer nada que não dá pra confirmar (sem urgência, sem desconto)
+const MOTIVACAO = [
+  "Veja se esse produto é o que você procura ✨",
+  "Um achado que pode facilitar a sua próxima compra 🛒",
+  "Dá uma olhada nos detalhes antes de decidir 👀",
+  "Pode ser a escolha certa pra você 💡",
+  "Compare com o que você já conhece e decida com calma 🤔",
+  "Se você está pesquisando, vale conferir 🔍",
+  "Um produto pra considerar na sua lista 📝",
+];
+
 // Escolhe um modelo diferente do anterior, pra não repetir em sequência
 export function escolherModelo(anterior?: number | null): number {
   const opcoes = [...Array(TOTAL_MODELOS).keys()].filter((m) => m !== anterior);
@@ -156,8 +167,9 @@ export function gerarTexto(
   maxChars: number
 ): string | null {
   const info = infoDoVideo(video);
+  const frase = MOTIVACAO[(modelo + video.produtoNome.length) % MOTIVACAO.length];
   const montar = (i: Info) =>
-    MODELOS[modelo](i, video.linkAfiliado)
+    [frase, "", ...MODELOS[modelo](i, video.linkAfiliado)]
       .filter((x): x is string => x !== undefined)
       .join("\n")
       .replace(/\n{3,}/g, "\n\n");

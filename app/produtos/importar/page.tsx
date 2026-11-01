@@ -91,7 +91,9 @@ export default function ImportarProduto() {
     const { caminho, token } = await resAssinatura.json();
 
     const supabase = supabaseBrowser();
-    const { error } = await supabase.storage.from("videos").uploadToSignedUrl(caminho, token, arquivo);
+    const { error } = await supabase.storage.from("videos").uploadToSignedUrl(caminho, token, arquivo, {
+      contentType: arquivo.type || (arquivo.name.match(/\.(jpe?g|png|webp)$/i) ? "image/jpeg" : "video/mp4"),
+    });
     if (error) throw new Error(error.message);
 
     const { data } = supabase.storage.from("videos").getPublicUrl(caminho);
@@ -138,7 +140,9 @@ export default function ImportarProduto() {
     }
     const { caminho, token } = await resAssinatura.json();
     const supabase = supabaseBrowser();
-    const { error } = await supabase.storage.from("videos").uploadToSignedUrl(caminho, token, arquivo);
+    const { error } = await supabase.storage.from("videos").uploadToSignedUrl(caminho, token, arquivo, {
+      contentType: arquivo.type || (arquivo.name.match(/\.(jpe?g|png|webp)$/i) ? "image/jpeg" : "video/mp4"),
+    });
     if (error) throw new Error(error.message);
     const { data } = supabase.storage.from("videos").getPublicUrl(caminho);
     setStatusUpload("");
