@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useApp } from "@/components/store";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { Upload, Link as LinkIcon } from "lucide-react";
+import { traduzirErroStorage } from "@/lib/erros-storage";
 
 const NOME_LOJA: Record<string, string> = {
   mercadolivre: "Mercado Livre",
@@ -21,6 +22,7 @@ type Resultado = {
   imagemUrl?: string;
   precoTexto?: string;
   videoIdYoutube?: string;
+  imagens?: string[];
   aviso?: string;
   linkLimpo?: string;
   nomeSugerido?: string;
@@ -61,7 +63,7 @@ export default function ImportarProduto() {
       );
     }
 
-    if (arquivoOriginal.size >= 20 * 1024 * 1024) {
+    if (arquivoOriginal.size >= 10 * 1024 * 1024) {
       try {
         setStatusUpload("Compactando vídeo… 0%");
         const { comprimirVideo } = await import("@/lib/comprimir-video");
@@ -171,7 +173,7 @@ export default function ImportarProduto() {
       } catch (e: any) {
         setSalvando(false);
         setStatusUpload("");
-        alert(e.message ?? "Falha ao enviar a foto. Tente de novo.");
+        alert(traduzirErroStorage(e.message ?? "Falha ao enviar a foto. Tente de novo."));
         return;
       }
     }
@@ -181,7 +183,7 @@ export default function ImportarProduto() {
       } catch (e: any) {
         setSalvando(false);
         setStatusUpload("");
-        alert(e.message ?? "Falha ao enviar o vídeo. Tente de novo.");
+        alert(traduzirErroStorage(e.message ?? "Falha ao enviar o vídeo. Tente de novo."));
         return;
       }
     }
@@ -195,7 +197,11 @@ export default function ImportarProduto() {
         linkAfiliado: resultado.linkLimpo ?? link,
         urlArquivo,
         urlImagem,
-        detalhes: JSON.stringify({ ...(resultado.detalhes ?? {}), precoTexto: resultado.precoTexto }),
+        detalhes: JSON.stringify({
+          ...(resultado.detalhes ?? {}),
+          precoTexto: resultado.precoTexto,
+          imagens: resultado.imagens ?? (resultado.detalhes as any)?.imagens,
+        }),
       });
       router.push("/videos");
     } catch (e: any) {

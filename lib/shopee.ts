@@ -10,6 +10,7 @@ export type DetalhesProduto = {
   marca?: string;
   lojaNome?: string;
   descricao?: string;
+  imagens?: string[];
 };
 
 export type ProdutoShopee = {
@@ -109,6 +110,7 @@ export async function buscarProdutoShopee(linkFinal: string): Promise<ProdutoSho
       marca: item.brand || undefined,
       lojaNome,
       descricao: item.description ? String(item.description).slice(0, 400) : undefined,
+      imagens: (item.images ?? []).slice(0, 5).map((h: string) => urlImagem(h)),
     };
 
     return {

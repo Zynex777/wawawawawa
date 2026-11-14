@@ -23,7 +23,7 @@ export type VideoPublicacao = {
 export type ResultadoPublicacao =
   | { estado: "publicado"; externoId?: string }
   | { estado: "pendente"; externoId: string }
-  | { estado: "falhou"; erro: string };
+  | { estado: "falhou"; erro: string; temporario?: boolean };
 
 const SETE_DIAS = 7 * 24 * 3600 * 1000;
 
@@ -64,7 +64,7 @@ export async function publicarNoCanal(
     // tenta consertar o bucket; se não der, avisa o motivo real em vez de um erro vago.
     if (tipo) {
       const check = await checarEReparar(tipo === "video" ? video.urlArquivo! : video.urlImagem!);
-      if (!check.ok) return { estado: "falhou", erro: check.erro };
+      if (!check.ok) return { estado: "falhou", erro: check.erro, temporario: check.temporario };
     }
 
     if (canal.rede === "facebook" && canal.contaId && tipo) {

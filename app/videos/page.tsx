@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useApp } from "@/components/store";
 import { Send, Film, ExternalLink, Share2 } from "lucide-react";
 import { gerarTexto, escolherModelo } from "@/lib/textos";
@@ -38,7 +39,27 @@ async function compartilhar(v: { produtoNome: string; urlArquivo?: string | null
 }
 
 export default function Videos() {
-  const { videos, lojas } = useApp();
+  const { videos, lojas, recarregar } = useApp();
+  const [gerandoId, setGerandoId] = useState<string | null>(null);
+  const [duracao, setDuracao] = useState(15);
+
+  async function gerarVideo(id: string) {
+    setGerandoId(id);
+    try {
+      const res = await fetch("/api/videos/gerar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoId: id, duracao }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.erro ?? "Não consegui gerar o vídeo");
+      await recarregar();
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setGerandoId(null);
+    }
+  }
 
   if (videos.length === 0) {
     return (
@@ -60,9 +81,7 @@ export default function Videos() {
     return (
       <div key={v.id} className="flex items-center justify-between gap-4 py-4">
         <div className="flex items-center gap-3">
-          {v.urlArquivo ? (
-            <video src={v.urlArquivo} className="h-12 w-12 shrink-0 rounded-md bg-line object-cover" muted />
-          ) : v.urlImagem ? (
+          {v.urlImagem ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={v.urlImagem} alt="" className="h-12 w-12 shrink-0 rounded-md bg-line object-cover" />
           ) : (
@@ -72,7 +91,24 @@ export default function Videos() {
           )}
           <div>
             <p className="text-sm font-semibold">{v.produtoNome}</p>
-            <p className="text-xs text-muted">{v.urlArquivo ? "vídeo" : v.urlImagem ? "foto" : "sem mídia"}{loja ? "" : ""}</p>
+            <p className="text-xs text-muted">
+              {v.urlArquivo ? (v.origem === "gerado" ? "vídeo gerado" : "vídeo") : v.urlImagem ? "foto" : "sem mídia"}
+              {loja ? "" : ""}
+            </p>
+            {!v.urlArquivo && v.urlImagem && (
+              <div className="mt-1 flex items-center gap-2">
+                <select value={duracao} onChange={(e) => setDuracao(Number(e.target.value))} className="rounded-md border border-line px-1.5 py-1 text-xs">
+                  {[10, 15, 20, 30, 45, 60].map((s) => <option key={s} value={s}>{s}s</option>)}
+                </select>
+                <button
+                  onClick={() => gerarVideo(v.id)}
+                  disabled={gerandoId !== null}
+                  className="rounded-md bg-cobalt px-2.5 py-1 text-xs font-semibold text-paper disabled:opacity-50"
+                >
+                  {gerandoId === v.id ? "Gerando… (até 1 min)" : "Gerar vídeo"}
+                </button>
+              </div>
+            )}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">

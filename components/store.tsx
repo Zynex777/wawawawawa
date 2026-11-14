@@ -9,6 +9,7 @@ type AppState = {
   videos: Video[];
   postagens: Postagem[];
   carregando: boolean;
+  recarregar: () => Promise<void>;
   toggleCanal: (id: string) => Promise<void>;
   adicionarLoja: (nome: string, templateLink: string) => Promise<void>;
   editarLoja: (id: string, templateLink: string) => Promise<void>;
@@ -164,6 +165,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         videos,
         postagens,
         carregando,
+        recarregar: carregarTudo,
         toggleCanal,
         adicionarLoja,
         editarLoja,

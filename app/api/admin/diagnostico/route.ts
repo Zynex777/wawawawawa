@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { garantirBucketVideos } from "@/lib/supabase-admin";
 import { verificarMidia } from "@/lib/midia";
 import { respostaErro } from "@/lib/api-utils";
+import { traduzirErroStorage } from "@/lib/erros-storage";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -14,7 +15,7 @@ export async function GET() {
     try {
       bucket = await garantirBucketVideos();
     } catch (e: any) {
-      bucket = { erro: e?.message ?? "Não consegui acessar o Storage" };
+      bucket = { erro: traduzirErroStorage(e?.message ?? "Não consegui acessar o Storage") };
     }
 
     const videos = await prisma.video.findMany({

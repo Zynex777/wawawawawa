@@ -5,7 +5,7 @@
 // Só entra em ação pra arquivos realmente grandes; vídeos já pequenos são
 // enviados como estão (mais rápido, gasta menos bateria).
 
-const LIMITE_SEM_COMPACTAR = 20 * 1024 * 1024; // 20MB
+const LIMITE_SEM_COMPACTAR = 10 * 1024 * 1024; // 10MB
 
 let ffmpegPromise: Promise<any> | null = null;
 

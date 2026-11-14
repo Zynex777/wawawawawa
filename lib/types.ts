@@ -21,7 +21,7 @@ export type Video = {
   id: string;
   produtoNome: string;
   lojaId: string;
-  origem: "automatico" | "galeria";
+  origem: "automatico" | "galeria" | "gerado";
   urlArquivo?: string | null;
   urlImagem?: string | null;
   legenda?: string | null;

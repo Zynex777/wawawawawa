@@ -1,7 +1,7 @@
 export function urlAutorizacaoTikTok(redirectUri: string, state: string) {
   const params = new URLSearchParams({
-    client_key: process.env.TIKTOK_CLIENT_KEY ?? "",
-    scope: "user.info.basic,video.upload",
+    client_key: (process.env.TIKTOK_CLIENT_KEY ?? "").trim(),
+    scope: (process.env.TIKTOK_SCOPES ?? "user.info.basic,video.upload").replace(/\s+/g, ""),
     response_type: "code",
     redirect_uri: redirectUri,
     state,
@@ -14,8 +14,8 @@ export async function trocarCodePorToken(code: string, redirectUri: string) {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", "Cache-Control": "no-cache" },
     body: new URLSearchParams({
-      client_key: process.env.TIKTOK_CLIENT_KEY ?? "",
-      client_secret: process.env.TIKTOK_CLIENT_SECRET ?? "",
+      client_key: (process.env.TIKTOK_CLIENT_KEY ?? "").trim(),
+      client_secret: (process.env.TIKTOK_CLIENT_SECRET ?? "").trim(),
       code,
       grant_type: "authorization_code",
       redirect_uri: redirectUri,

@@ -68,7 +68,7 @@ async function executar(req: Request) {
     take: POR_EXECUCAO,
   });
 
-  const resumo = { destravadas: presos.count, finalizadas: finalizados, publicadas: 0, pendentes: 0, falhas: 0, ignoradas: 0 };
+  const resumo = { destravadas: presos.count, finalizadas: finalizados, publicadas: 0, pendentes: 0, falhas: 0, adiadas: 0, ignoradas: 0 };
 
   for (const tarefa of due) {
     // Trava: só quem conseguir mudar o status pra "em_execucao" publica. Evita duplicar.
@@ -107,6 +107,13 @@ async function executar(req: Request) {
         data: { status: "pendente", externoId: r.externoId },
       });
       resumo.pendentes++;
+    } else if (r.temporario && Date.now() - tarefa.dataAgendada.getTime() < 24 * 3600e3) {
+      // Serviço fora do ar (ex.: cota do Supabase): tenta de novo em 1 hora, sem contar como tentativa
+      await prisma.postagem.update({
+        where: { id: tarefa.id },
+        data: { status: "agendada", agendadaPara: new Date(Date.now() + 60 * 60e3), erro: r.erro },
+      });
+      resumo.adiadas++;
     } else {
       const tentativas = tarefa.tentativas + 1;
       if (tentativas < MAX_TENTATIVAS) {

@@ -24,6 +24,8 @@ export type ProdutoEncontrado = {
   imagemUrl?: string;
   precoTexto?: string;
   videoIdYoutube?: string; // quando a própria loja já tem um vídeo vinculado ao anúncio
+  imagens?: string[]; // até 5 fotos do anúncio (usadas pra gerar o vídeo)
+  detalhes?: { precoOriginalTexto?: string; desconto?: string };
 };
 
 function formatarPreco(valor: number, moeda?: string) {
@@ -58,6 +60,17 @@ export async function buscarProdutoMercadoLivre(linkFinal: string): Promise<Prod
       imagemUrl: item.thumbnail?.replace(/^http:/, "https:") || item.pictures?.[0]?.url,
       precoTexto: preco ? formatarPreco(preco, item.currency_id) : undefined,
       videoIdYoutube: item.video_id || undefined,
+      imagens: (item.pictures ?? [])
+        .map((x: any) => String(x.secure_url || x.url || "").replace(/^http:/, "https:"))
+        .filter(Boolean)
+        .slice(0, 5),
+      detalhes:
+        item.original_price && preco && item.original_price > preco
+          ? {
+              precoOriginalTexto: formatarPreco(item.original_price, item.currency_id),
+              desconto: `${Math.round(((item.original_price - preco) / item.original_price) * 100)}% OFF`,
+            }
+          : undefined,
     };
   }
 

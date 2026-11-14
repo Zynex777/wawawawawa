@@ -81,11 +81,37 @@ configurada ou os créditos acabarem, o app avisa e você pode colar o texto de 
 Em Vídeos e no Histórico há um botão "Abrir página do produto" que abre o link de afiliado.
 Na legenda, o link aparece no texto (Facebook e Telegram deixam clicável; Instagram não).
 
+## Gerar vídeo a partir das fotos do produto
+
+Na tela **Vídeos**, produtos que têm foto mas não têm vídeo ganham o botão **Gerar vídeo** (10 a 60 segundos).
+O servidor monta um vídeo vertical 9:16 (720x1280) com as fotos do anúncio, nome do produto, preço e desconto
+(só quando a loja informou), chamada final e o aviso "Preços e disponibilidade podem mudar". Fica salvo e já
+pode ser publicado ou compartilhado. Sem música (por causa de direitos autorais). Leva em torno de 10 a 30
+segundos. Precisa do Storage do Supabase funcionando pra salvar. Mercado Livre e Shopee trazem até 5 fotos.
+
+## TikTok: erro "client_key" mesmo com a chave certa
+
+O TikTok mostra esse erro quando o app ainda não foi aprovado e você usa a chave do app de produção. Use a
+chave e o segredo do **Sandbox** do app (são diferentes), com a sua conta do TikTok em **Target users**, e
+cadastre o redirect `https://multipost-afiliado.vercel.app/api/auth/tiktok/callback` no Sandbox.
+Chave e segredo precisam ser do mesmo lugar (os dois do Sandbox, ou os dois de produção).
+
+## Se aparecer "exceed_cached_egress_quota" / "Service for this project is restricted"
+
+O Supabase bloqueou o projeto porque a cota de tráfego do plano grátis acabou. Enquanto durar, nenhum
+vídeo abre (nem pra você, nem pro Facebook, Instagram ou Telegram). O app não consegue contornar isso.
+
+- Ver o consumo: Supabase > Organization > Usage.
+- Sai sozinho depois que o ciclo de cobrança reinicia (pode levar até 48 horas), ou na hora com o plano Pro.
+- Posts agendados nesse período são adiados de hora em hora (por até 24h) em vez de marcados como falha.
+- Depois que voltar, no Histórico toque em **Tentar de novo** nos posts que falharam.
+- Pra gastar menos: a tela Vídeos não baixa mais o vídeo pra mostrar miniatura, e vídeos acima de 10MB são
+  compactados antes de subir. Cada publicação faz cada rede baixar o arquivo, então vídeo pequeno importa.
+
 ## Se um post falhar por "não consegui baixar o vídeo" / "Unable to fetch video file"
 
-Quase sempre é o bucket `videos` do Supabase estar privado (os links dos vídeos dão erro pra qualquer rede).
-O app agora conserta isso sozinho antes de publicar. Pra conferir na hora: `/admin` > **Testar agora**.
-Depois, no Histórico, toque em **Tentar de novo** nos posts que falharam.
+Pode ser a cota acima, ou o bucket `videos` estar privado (o app conserta sozinho). `/admin` > **Testar agora**
+mostra qual dos dois é.
 
 ## Limites
 
