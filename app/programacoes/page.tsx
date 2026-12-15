@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { nomeCanal } from "@/lib/canais-meta";
+import RotinaDiaria from "./RotinaDiaria";
 
 type Canal = { id: string; rede: string; conectado: boolean; suporte: string };
 type Prog = {
@@ -203,6 +204,8 @@ export default function Programacoes() {
           </div>
         ))}
       </div>
+
+      <RotinaDiaria />
     </div>
   );
 }

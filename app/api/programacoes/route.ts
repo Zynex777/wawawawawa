@@ -108,8 +108,9 @@ export async function POST(req: Request) {
         }
       }
       const limite = new Date(agora.getTime() - republicarAposDias() * 24 * 3600e3);
-      const novos = videos.filter((v: { id: string }) => !jaUsados.has(v.id));
-      const repetiveis = videos
+      const videosDoCanal = canal.rede.startsWith("youtube") ? videos.filter((v: { urlArquivo: string | null }) => v.urlArquivo) : videos;
+      const novos = videosDoCanal.filter((v: { id: string }) => !jaUsados.has(v.id));
+      const repetiveis = videosDoCanal
         .filter((v: { id: string }) => {
           const ult = ultimoPublicado.get(v.id);
           return ult && ult <= limite;

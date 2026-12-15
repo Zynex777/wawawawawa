@@ -29,6 +29,7 @@ model Canal {
   expiraEm       DateTime?  @map("expira_em")
   contaConectada String?    @map("conta_conectada")
   contaId        String?    @map("conta_id")
+  config         String?
   conectado      Boolean    @default(false)
   postagens      Postagem[]
 
@@ -100,4 +101,16 @@ model Programacao {
   criadoEm     DateTime @default(now()) @map("criado_em")
 
   @@map("programacao")
+}
+
+model Rotina {
+  id            String   @id @default(uuid()) @db.Uuid
+  usuarioId     String   @map("usuario_id") @db.Uuid
+  redes         String
+  horarios      String
+  intervaloDias Int      @default(20) @map("intervalo_dias")
+  ativa         Boolean  @default(true)
+  criadoEm      DateTime @default(now()) @map("criado_em")
+
+  @@map("rotina")
 }

@@ -15,5 +15,6 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       contaConectada: novoEstado ? "@minha_conta" : null,
     },
   });
-  return NextResponse.json(canal);
+  const { accessToken, refreshToken, ...seguro } = canal;
+  return NextResponse.json(seguro);
 }

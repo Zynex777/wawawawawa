@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { useApp } from "@/components/store";
-import { Send, Film, ExternalLink, Share2 } from "lucide-react";
+import { Send, Film, ExternalLink, Share2, Folder, ChevronLeft } from "lucide-react";
 import { gerarTexto, escolherModelo } from "@/lib/textos";
 
 async function compartilhar(v: { produtoNome: string; urlArquivo?: string | null; urlImagem?: string | null; linkAfiliado: string; detalhes?: string | null }) {
@@ -38,7 +39,9 @@ async function compartilhar(v: { produtoNome: string; urlArquivo?: string | null
   }
 }
 
-export default function Videos() {
+function VideosConteudo() {
+  const params = useSearchParams();
+  const pasta = params.get("pasta");
   const { videos, lojas, recarregar } = useApp();
   const [gerandoId, setGerandoId] = useState<string | null>(null);
   const [duracao, setDuracao] = useState(15);
@@ -59,21 +62,6 @@ export default function Videos() {
     } finally {
       setGerandoId(null);
     }
-  }
-
-  if (videos.length === 0) {
-    return (
-      <div>
-        <h1 className="text-2xl font-bold">Vídeos</h1>
-        <div className="mt-10 flex flex-col items-center gap-3 rounded-md border border-dashed border-line py-16 text-center">
-          <Film size={28} className="text-muted" />
-          <p className="text-sm text-muted">Nenhum vídeo ainda. Importe um produto pra começar.</p>
-          <Link href="/produtos/importar" className="mt-2 rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper">
-            Importar produto
-          </Link>
-        </div>
-      </div>
-    );
   }
 
   function renderItem(v: (typeof videos)[number]) {
@@ -126,36 +114,94 @@ export default function Videos() {
     );
   }
 
+  // Ordem das pastas: as principais primeiro, depois as outras lojas em ordem alfabética
+  const ordem = ["mercado livre", "shopee", "temu", "shein", "amazon"];
+  const pastas = [...lojas].sort((x, y) => {
+    const ix = ordem.indexOf(x.nome.toLowerCase());
+    const iy = ordem.indexOf(y.nome.toLowerCase());
+    if (ix !== -1 || iy !== -1) return (ix === -1 ? 99 : ix) - (iy === -1 ? 99 : iy);
+    return x.nome.localeCompare(y.nome);
+  });
+  const orfaos = videos.filter((v) => !lojas.some((l) => l.id === v.lojaId));
+
+  // Dentro de uma pasta
+  if (pasta) {
+    const loja = lojas.find((l) => l.id === pasta);
+    const nome = pasta === "outras" ? "Outras lojas" : loja?.nome ?? "Pasta";
+    const lista = pasta === "outras" ? orfaos : videos.filter((v) => v.lojaId === pasta);
+    return (
+      <div>
+        <Link href="/videos" className="flex items-center gap-1 text-xs font-semibold text-cobalt">
+          <ChevronLeft size={14} /> Todas as pastas
+        </Link>
+        <h1 className="mt-3 text-2xl font-bold">{nome}</h1>
+        <p className="mt-1 text-sm text-muted">{lista.length} produto(s)</p>
+        {lista.length === 0 ? (
+          <div className="mt-8 flex flex-col items-center gap-3 rounded-md border border-dashed border-line py-12 text-center">
+            <Folder size={26} className="text-muted" />
+            <p className="text-sm text-muted">Nenhum produto nessa pasta ainda.</p>
+            <Link href="/produtos/importar" className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper">
+              Importar produto
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-4 divide-y divide-line border-y border-line">{lista.map((v) => renderItem(v))}</div>
+        )}
+      </div>
+    );
+  }
+
+  // Tela das pastas
   return (
     <div>
       <h1 className="text-2xl font-bold">Vídeos</h1>
-      <p className="mt-1 text-muted">Banco de vídeos prontos para postar, organizados por loja.</p>
+      <p className="mt-1 text-muted">Uma pasta por loja. Toque numa pasta pra ver os produtos dela.</p>
 
-      <div className="mt-8 divide-y divide-line border-y border-line">
-        {lojas.map((loja) => {
-          const dessaLoja = videos.filter((v) => v.lojaId === loja.id);
-          if (dessaLoja.length === 0) return null;
+      <div className="mt-6 grid grid-cols-2 gap-3">
+        {pastas.map((loja) => {
+          const total = videos.filter((v) => v.lojaId === loja.id).length;
           return (
-            <div key={loja.id} className="mt-6">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold">{loja.nome}</h2>
-                <span className="text-xs text-muted">{dessaLoja.length} produto(s)</span>
+            <Link
+              key={loja.id}
+              href={`/videos?pasta=${loja.id}`}
+              className="flex flex-col gap-3 rounded-md border border-line p-4 hover:border-ink"
+            >
+              <Folder size={28} className={total > 0 ? "text-cobalt" : "text-muted"} />
+              <div>
+                <p className="text-sm font-bold">{loja.nome}</p>
+                <p className="text-xs text-muted">{total === 0 ? "vazia" : `${total} produto(s)`}</p>
               </div>
-              <div className="mt-2 divide-y divide-line border-y border-line">
-                {dessaLoja.map((v) => renderItem(v))}
-              </div>
-            </div>
+            </Link>
           );
         })}
-        {videos.filter((v) => !lojas.some((l) => l.id === v.lojaId)).length > 0 && (
-          <div className="mt-6">
-            <h2 className="text-sm font-bold">Outras lojas</h2>
-            <div className="mt-2 divide-y divide-line border-y border-line">
-              {videos.filter((v) => !lojas.some((l) => l.id === v.lojaId)).map((v) => renderItem(v))}
+        {orfaos.length > 0 && (
+          <Link href="/videos?pasta=outras" className="flex flex-col gap-3 rounded-md border border-line p-4 hover:border-ink">
+            <Folder size={28} className="text-cobalt" />
+            <div>
+              <p className="text-sm font-bold">Outras lojas</p>
+              <p className="text-xs text-muted">{orfaos.length} produto(s)</p>
             </div>
-          </div>
+          </Link>
         )}
       </div>
+
+      {videos.length === 0 && (
+        <div className="mt-8 flex flex-col items-center gap-3 rounded-md border border-dashed border-line py-10 text-center">
+          <Film size={26} className="text-muted" />
+          <p className="text-sm text-muted">Nenhum produto ainda. Importe um pra ele aparecer na pasta da loja.</p>
+          <Link href="/produtos/importar" className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper">
+            Importar produto
+          </Link>
+        </div>
+      )}
     </div>
+  );
+}
+
+export default function Videos() {
+  return (
+    <Suspense fallback={null}>
+      <VideosConteudo />
+    </Suspense>
   );
 }

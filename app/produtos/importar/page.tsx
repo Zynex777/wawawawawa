@@ -12,6 +12,7 @@ const NOME_LOJA: Record<string, string> = {
   shopee: "Shopee",
   amazon: "Amazon",
   shein: "Shein",
+  temu: "Temu",
 };
 
 type Resultado = {

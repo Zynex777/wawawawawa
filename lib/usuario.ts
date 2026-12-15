@@ -11,7 +11,8 @@ const CANAIS_PADRAO = [
   { rede: "threads", suporte: "automatico" },
   { rede: "tiktok", suporte: "automatico" },
   { rede: "x", suporte: "manual" }, // API paga — postagem manual por decisão
-  { rede: "youtube", suporte: "manual" }, // ainda não implementado
+  { rede: "youtube", suporte: "automatico" },
+  { rede: "youtube_shorts", suporte: "automatico" },
   { rede: "kwai", suporte: "manual" },
   { rede: "whatsapp", suporte: "manual" },
   { rede: "mercadolivre", suporte: "manual" }, // ML não tem feed pra vídeo solto
@@ -22,6 +23,7 @@ const LOJAS_PADRAO = [
   { nome: "Shopee", padrao: true },
   { nome: "Amazon", padrao: true },
   { nome: "Shein", padrao: true },
+  { nome: "Temu", padrao: true },
 ];
 
 // App de usuário único (uso pessoal). Garante que exista um usuário e que

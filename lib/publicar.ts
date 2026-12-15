@@ -5,6 +5,14 @@ import { publicarVideoTikTok } from "@/lib/tiktok";
 import { publicarVideoTelegram, publicarFotoTelegram } from "@/lib/telegram";
 import { publicarReel, publicarFoto, renovarToken as renovarIG } from "@/lib/instagram";
 import { publicarPost as publicarThreads, renovarToken as renovarTh } from "@/lib/threads";
+import {
+  enviarVideo as enviarVideoYoutube,
+  gerarMetadados as metadadosYoutube,
+  tokenValido as tokenValidoYoutube,
+  verificarProcessamento as verificarYoutube,
+  ErroYoutube,
+  type Privacidade,
+} from "@/lib/youtube";
 
 export type CanalPublicacao = {
   id: string;
@@ -13,11 +21,15 @@ export type CanalPublicacao = {
   accessToken: string | null;
   contaId: string | null;
   expiraEm: Date | null;
+  refreshToken?: string | null;
+  config?: string | null;
 };
 
 export type VideoPublicacao = {
   urlArquivo: string | null;
   urlImagem: string | null;
+  produtoNome?: string;
+  lojaId?: string | null;
 };
 
 export type ResultadoPublicacao =
@@ -44,6 +56,61 @@ async function tokenAtual(canal: CanalPublicacao): Promise<string> {
   }
 }
 
+const ehYT = (rede: string) => rede === "youtube" || rede === "youtube_shorts";
+
+function privacidadeDoCanal(config?: string | null): Privacidade {
+  try {
+    const p = config ? JSON.parse(config).privacidade : null;
+    return p === "unlisted" || p === "private" ? p : "public";
+  } catch {
+    return "public";
+  }
+}
+
+// Token do Google dura ~1h: renova sozinho com o refresh_token e salva o novo.
+// Se não der pra salvar agora, segue com o token novo mesmo assim.
+async function tokenYoutube(canal: CanalPublicacao): Promise<string> {
+  return tokenValidoYoutube(
+    { accessToken: canal.accessToken, refreshToken: canal.refreshToken ?? null, expiraEm: canal.expiraEm },
+    async (novo) => {
+      await prisma.canal.update({ where: { id: canal.id }, data: novo }).catch(() => {});
+    }
+  );
+}
+
+// Confere no YouTube se o vídeo já terminou de processar. Atualiza a postagem sozinho.
+export async function finalizarPendenteYoutube(p: {
+  id: string;
+  externoId: string | null;
+  canal: CanalPublicacao;
+}): Promise<"publicado" | "processando" | "falhou"> {
+  try {
+    const token = await tokenYoutube(p.canal);
+    const r = await verificarYoutube(token, p.externoId!);
+    if (r.estado === "publicado") {
+      const pedida = privacidadeDoCanal(p.canal.config);
+      const aviso =
+        r.privacidadeReal && r.privacidadeReal !== pedida
+          ? `Aviso: o YouTube deixou o vídeo como "${r.privacidadeReal}". Projetos do Google sem auditoria enviam sempre como privado.`
+          : null;
+      await prisma.postagem.update({ where: { id: p.id }, data: { status: "publicado", dataPostada: new Date(), erro: aviso } });
+      return "publicado";
+    }
+    if (r.estado === "falhou") {
+      await prisma.postagem.update({ where: { id: p.id }, data: { status: "falhou", erro: r.erro } });
+      return "falhou";
+    }
+    return "processando";
+  } catch (e: any) {
+    // Erro temporário de rede/cota: continua pendente e confere de novo no próximo ciclo
+    if (e instanceof ErroYoutube && e.reconectar) {
+      await prisma.postagem.update({ where: { id: p.id }, data: { status: "falhou", erro: e.message } });
+      return "falhou";
+    }
+    return "processando";
+  }
+}
+
 // Publica o texto já pronto no canal, usando foto ou vídeo do produto.
 // Vídeo tem prioridade; sem vídeo, usa a foto. Canal sem mídia não publica.
 export async function publicarNoCanal(
@@ -65,6 +132,30 @@ export async function publicarNoCanal(
     if (tipo) {
       const check = await checarEReparar(tipo === "video" ? video.urlArquivo! : video.urlImagem!);
       if (!check.ok) return { estado: "falhou", erro: check.erro, temporario: check.temporario };
+    }
+
+    // YouTube / YouTube Shorts: só vídeo, envio retomável, depois acompanha o processamento
+    if (ehYT(canal.rede)) {
+      if (tipo !== "video") {
+        return { estado: "falhou", erro: "O YouTube só aceita vídeo. Gere ou envie um vídeo pra esse produto." };
+      }
+      const token = await tokenYoutube(canal);
+      const loja = video.lojaId
+        ? await prisma.loja.findUnique({ where: { id: video.lojaId }, select: { nome: true } }).catch(() => null)
+        : null;
+      const meta = metadadosYoutube({
+        nome: video.produtoNome ?? "Oferta",
+        texto,
+        shorts: canal.rede === "youtube_shorts",
+        loja: loja?.nome,
+      });
+      const r = await enviarVideoYoutube({
+        token,
+        urlVideo: video.urlArquivo!,
+        ...meta,
+        privacidade: privacidadeDoCanal(canal.config),
+      });
+      return { estado: "pendente", externoId: r.videoId };
     }
 
     if (canal.rede === "facebook" && canal.contaId && tipo) {
@@ -119,6 +210,6 @@ export async function publicarNoCanal(
 
     return { estado: "falhou", erro: "Essa rede não recebe este tipo de conteúdo automaticamente" };
   } catch (e: any) {
-    return { estado: "falhou", erro: e?.message ?? "Falha ao publicar" };
+    return { estado: "falhou", erro: e?.message ?? "Falha ao publicar", temporario: Boolean(e?.temporario) };
   }
 }

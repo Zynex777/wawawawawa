@@ -8,7 +8,7 @@ import * as Icons from "lucide-react";
 import { Check } from "lucide-react";
 
 function PostarConteudo() {
-  const { videos, canais, postarEm, carregando } = useApp();
+  const { videos, lojas, canais, postarEm, carregando } = useApp();
   const params = useSearchParams();
   const router = useRouter();
   const videoIdParam = params.get("video");
@@ -67,11 +67,21 @@ function PostarConteudo() {
           onChange={(e) => setVideoId(e.target.value)}
           className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm outline-none focus:border-cobalt"
         >
-          {videos.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.produtoNome} {v.urlArquivo ? "· vídeo" : v.urlImagem ? "· foto" : "· sem mídia"}
-            </option>
-          ))}
+          {[...lojas.map((l) => ({ id: l.id, nome: l.nome })), { id: "__outras", nome: "Outras lojas" }].map((pasta) => {
+            const lista = videos.filter((v) =>
+              pasta.id === "__outras" ? !lojas.some((l) => l.id === v.lojaId) : v.lojaId === pasta.id
+            );
+            if (lista.length === 0) return null;
+            return (
+              <optgroup key={pasta.id} label={pasta.nome}>
+                {lista.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.produtoNome} {v.urlArquivo ? "· vídeo" : v.urlImagem ? "· foto" : "· sem mídia"}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
         </select>
         {video && !video.urlArquivo && video.urlImagem && (
           <p className="mt-2 rounded-md bg-cobalt/10 px-3 py-2 text-xs text-cobalt">
@@ -121,6 +131,16 @@ function PostarConteudo() {
         })}
       </div>
 
+      {conectados.some((c) => selecionados.includes(c.id) && c.rede.startsWith("youtube")) && video && !video.urlArquivo && (
+        <p className="mt-4 rounded-md bg-coral/10 px-3 py-2 text-xs text-coral">
+          O YouTube só aceita vídeo. Esse produto não tem vídeo: gere um na tela Vídeos, ou o envio vai falhar.
+        </p>
+      )}
+      {conectados.filter((c) => selecionados.includes(c.id) && c.rede.startsWith("youtube")).length === 2 && (
+        <p className="mt-4 rounded-md bg-cobalt/10 px-3 py-2 text-xs text-cobalt">
+          Você marcou YouTube e YouTube Shorts: o mesmo vídeo vai ser enviado duas vezes pro canal.
+        </p>
+      )}
       {erro && <p className="mt-4 text-xs text-coral">{erro}</p>}
 
       <button

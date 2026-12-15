@@ -12,7 +12,13 @@ export async function GET() {
       where: { usuarioId: usuario.id },
       orderBy: { rede: "asc" },
     });
-    return NextResponse.json(canais);
+    // Nunca manda access_token / refresh_token pro navegador
+    return NextResponse.json(
+      canais.map(({ accessToken, refreshToken, ...resto }: { accessToken: string | null; refreshToken: string | null }) => ({
+        ...resto,
+        temToken: Boolean(accessToken),
+      }))
+    );
   } catch (e) {
     return respostaErro(e, "GET /api/canais");
   }

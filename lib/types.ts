@@ -6,6 +6,7 @@ export type Canal = {
   suporte: SuporteAPI;
   conectado: boolean;
   contaConectada?: string | null;
+  config?: string | null;
   accessToken?: string | null;
   refreshToken?: string | null;
 };
@@ -41,4 +42,5 @@ export type Postagem = {
   dataAgendada: string;
   dataPostada?: string | null;
   erro?: string | null;
+  externoId?: string | null;
 };

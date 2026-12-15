@@ -7,6 +7,7 @@ import { publicarVideoTikTok } from "@/lib/tiktok";
 import { publicarVideoTelegram, publicarFotoTelegram } from "@/lib/telegram";
 import { publicarReel, publicarFoto, renovarToken, statusContainer, publicarContainer } from "@/lib/instagram";
 import { montarLegendaComLink } from "@/lib/legenda";
+import { publicarNoCanal, finalizarPendenteYoutube } from "@/lib/publicar";
 import { garantirBucketVideos } from "@/lib/supabase-admin";
 import { publicarPost as publicarThreads, finalizarPostPendente as finalizarThreads, renovarToken as renovarThreads } from "@/lib/threads";
 
@@ -21,6 +22,8 @@ type CanalLinha = {
   accessToken: string | null;
   contaId: string | null;
   expiraEm: Date | null;
+  refreshToken: string | null;
+  config: string | null;
 };
 
 const SETE_DIAS = 7 * 24 * 3600 * 1000;
@@ -67,7 +70,7 @@ async function finalizarReelsPendentes(usuarioId: string) {
     where: {
       status: "pendente",
       externoId: { not: null },
-      canal: { rede: { in: ["instagram", "threads"] } },
+      canal: { rede: { in: ["instagram", "threads", "youtube", "youtube_shorts"] } },
       video: { usuarioId },
     },
     include: { canal: true },
@@ -77,6 +80,10 @@ async function finalizarReelsPendentes(usuarioId: string) {
   for (const p of pendentes) {
     try {
       const token = p.canal.accessToken!;
+      if (p.canal.rede === "youtube" || p.canal.rede === "youtube_shorts") {
+        await finalizarPendenteYoutube(p);
+        continue;
+      }
       if (p.canal.rede === "threads") {
         const resultado = await finalizarThreads(p.canal.contaId!, token, p.externoId!);
         if (resultado === "publicado") {
@@ -117,7 +124,8 @@ export async function GET() {
     await finalizarReelsPendentes(usuario.id).catch(() => {});
     const postagens = await prisma.postagem.findMany({
       where: { video: { usuarioId: usuario.id } },
-      include: { video: true, canal: true },
+      // canal sem tokens: access_token / refresh_token nunca vão pro navegador
+      include: { video: true, canal: { select: { id: true, rede: true, conectado: true, contaConectada: true, suporte: true } } },
       orderBy: { dataAgendada: "desc" },
     });
     return NextResponse.json(postagens);
@@ -157,6 +165,16 @@ export async function POST(req: Request) {
           });
 
         try {
+          if (canal.rede === "youtube" || canal.rede === "youtube_shorts") {
+            if (!conectado) return prisma.postagem.create({ data: { videoId, canalId: canal.id, status: "manual" } });
+            const r = await publicarNoCanal(canal, video, legendaComLink, { aguardar: false });
+            if (r.estado === "pendente") {
+              return prisma.postagem.create({ data: { videoId, canalId: canal.id, status: "pendente", externoId: r.externoId } });
+            }
+            if (r.estado === "publicado") return publicado();
+            return prisma.postagem.create({ data: { videoId, canalId: canal.id, status: "falhou", erro: r.erro } });
+          }
+
           if (canal.rede === "facebook" && conectado && canal.contaId && tipo) {
             if (tipo === "video") {
               await publicarVideoNaPagina(canal.contaId, canal.accessToken!, video.urlArquivo!, legendaComLink);

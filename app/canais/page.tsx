@@ -3,7 +3,7 @@
 import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useApp } from "@/components/store";
-import { nomeCanal, iconeCanal, REDES_COM_LOGIN_REAL } from "@/lib/canais-meta";
+import { nomeCanal, iconeCanal, REDES_COM_LOGIN_REAL, ehYoutube } from "@/lib/canais-meta";
 import * as Icons from "lucide-react";
 import { Check, ChevronDown } from "lucide-react";
 
@@ -92,7 +92,30 @@ function TelegramCard({ conectado, contaConectada }: { conectado: boolean; conta
 }
 
 function CanaisConteudo() {
-  const { canais, toggleCanal, carregando } = useApp();
+  const { canais, toggleCanal, carregando, recarregar } = useApp();
+
+  async function desconectarYoutube() {
+    if (!confirm("Desconectar o YouTube e o YouTube Shorts? A autorização também é revogada no Google.")) return;
+    await fetch("/api/canais/youtube/desconectar", { method: "POST" });
+    await recarregar();
+  }
+
+  async function salvarPrivacidade(id: string, privacidade: string) {
+    await fetch(`/api/canais/${id}/config`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ privacidade }),
+    });
+    await recarregar();
+  }
+
+  const privacidadeAtual = (config?: string | null) => {
+    try {
+      return (config ? JSON.parse(config).privacidade : null) ?? "public";
+    } catch {
+      return "public";
+    }
+  };
   const params = useSearchParams();
   const erro = params.get("erro");
 
@@ -134,6 +157,20 @@ function CanaisConteudo() {
                     {canal.suporte === "automatico" ? "Postagem automática" : "Postagem manual (texto e vídeo prontos pra copiar)"}
                     {canal.conectado && canal.contaConectada ? ` · ${canal.contaConectada}` : ""}
                   </p>
+                  {ehYoutube(canal.rede) && canal.conectado && (
+                    <label className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                      Privacidade:
+                      <select
+                        value={privacidadeAtual(canal.config)}
+                        onChange={(e) => salvarPrivacidade(canal.id, e.target.value)}
+                        className="rounded-md border border-line px-1.5 py-0.5 text-xs text-ink"
+                      >
+                        <option value="public">Público</option>
+                        <option value="unlisted">Não listado</option>
+                        <option value="private">Privado</option>
+                      </select>
+                    </label>
+                  )}
                 </div>
               </div>
               {canal.conectado ? (
@@ -145,6 +182,11 @@ function CanaisConteudo() {
                     <a href={linkLoginReal} className="text-xs font-semibold text-cobalt">
                       Reconectar
                     </a>
+                  )}
+                  {ehYoutube(canal.rede) && (
+                    <button onClick={desconectarYoutube} className="text-xs font-semibold text-coral">
+                      Desconectar
+                    </button>
                   )}
                 </span>
               ) : linkLoginReal ? (

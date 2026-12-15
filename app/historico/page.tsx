@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { useApp } from "@/components/store";
-import { nomeCanal } from "@/lib/canais-meta";
+import { nomeCanal, ehYoutube, urlVideoYoutube } from "@/lib/canais-meta";
 import { montarLegendaComLink } from "@/lib/legenda";
 import { Copy, Check, X, ChevronDown, ExternalLink } from "lucide-react";
 
 const rotulos: Record<string, string> = {
   publicado: "Publicado",
-  pendente: "Processando no Instagram…",
+  pendente: "Processando…",
   falhou: "Falhou",
   manual: "Aguardando confirmação manual",
   aguardando_aprovacao: "Aguardando sua aprovação",
@@ -78,7 +78,7 @@ export default function Historico() {
                 </div>
                 <span className="flex items-center gap-2">
                   <span className={`rounded-md px-2 py-1 text-xs font-semibold ${cores[p.status]}`}>
-                    {rotulos[p.status]}
+                    {p.status === "pendente" && canal ? `Processando no ${nomeCanal(canal.rede)}…` : rotulos[p.status]}
                   </span>
                   {(
                     <ChevronDown size={16} className={`text-muted transition-transform ${expandido ? "rotate-180" : ""}`} />
@@ -86,6 +86,17 @@ export default function Historico() {
                 </span>
               </button>
 
+              {canal && ehYoutube(canal.rede) && p.externoId && p.status !== "falhou" && (
+                <a
+                  href={urlVideoYoutube(p.externoId, canal.rede === "youtube_shorts")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-cobalt"
+                >
+                  <ExternalLink size={12} /> Ver no YouTube
+                </a>
+              )}
+              {p.status === "publicado" && p.erro && <p className="mt-1 text-xs text-muted">{p.erro}</p>}
               {p.status === "falhou" && p.erro && (
                 <p className="mt-1 text-xs text-coral">{p.erro}</p>
               )}

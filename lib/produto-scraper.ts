@@ -1,4 +1,4 @@
-export type LojaDetectada = "mercadolivre" | "shopee" | "amazon" | "shein" | null;
+export type LojaDetectada = "mercadolivre" | "shopee" | "amazon" | "shein" | "temu" | null;
 
 export function detectarLojaPorUrl(url: string): LojaDetectada {
   const host = url.toLowerCase();
@@ -6,6 +6,7 @@ export function detectarLojaPorUrl(url: string): LojaDetectada {
   if (host.includes("shopee")) return "shopee";
   if (host.includes("amazon") || host.includes("amzn.to")) return "amazon";
   if (host.includes("shein")) return "shein";
+  if (host.includes("temu")) return "temu";
   return null;
 }
 

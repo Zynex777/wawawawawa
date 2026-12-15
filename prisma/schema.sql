@@ -75,3 +75,17 @@ alter table postagem add column if not exists tentativas int default 0;
 alter table postagem add column if not exists chave text unique;
 alter table postagem add column if not exists texto_gerado text;
 alter table postagem add column if not exists modelo_texto int;
+
+-- Rotina diária (republicar vídeos já postados)
+create table if not exists rotina (
+  id uuid primary key default gen_random_uuid(),
+  usuario_id uuid not null,
+  redes text not null,
+  horarios text not null,
+  intervalo_dias int not null default 20,
+  ativa boolean not null default true,
+  criado_em timestamptz default now()
+);
+
+-- YouTube: configuração por canal (privacidade padrão)
+alter table canal add column if not exists config text;

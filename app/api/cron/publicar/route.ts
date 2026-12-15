@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { publicarNoCanal } from "@/lib/publicar";
+import { publicarNoCanal, finalizarPendenteYoutube } from "@/lib/publicar";
+import { executarRotinas } from "@/lib/rotina";
 import { garantirBucketVideos } from "@/lib/supabase-admin";
 import { statusContainer, publicarContainer } from "@/lib/instagram";
 import { finalizarPostPendente } from "@/lib/threads";
@@ -20,6 +21,7 @@ async function executar(req: Request) {
   }
 
   const agora = new Date();
+  const inicio = Date.now();
   await garantirBucketVideos().catch(() => {}); // bucket privado = links de vídeo quebrados
 
   // 1) Destrava posts que ficaram "Publicando…" (a função foi encerrada no meio): volta pra fila
@@ -30,13 +32,17 @@ async function executar(req: Request) {
 
   // 2) Termina os posts de Instagram/Threads que estavam processando a mídia
   const pendentes = await prisma.postagem.findMany({
-    where: { status: "pendente", externoId: { not: null }, canal: { rede: { in: ["instagram", "threads"] } } },
+    where: { status: "pendente", externoId: { not: null }, canal: { rede: { in: ["instagram", "threads", "youtube", "youtube_shorts"] } } },
     include: { canal: true },
     take: 10,
   });
   let finalizados = 0;
   for (const p of pendentes) {
     try {
+      if (p.canal.rede === "youtube" || p.canal.rede === "youtube_shorts") {
+        if ((await finalizarPendenteYoutube(p)) === "publicado") finalizados++;
+        continue;
+      }
       const token = p.canal.accessToken!;
       if (p.canal.rede === "threads") {
         if ((await finalizarPostPendente(p.canal.contaId!, token, p.externoId!)) === "publicado") {
@@ -61,7 +67,10 @@ async function executar(req: Request) {
     }
   }
 
-  // 3) Publica as tarefas da hora
+  // 3) Rotinas diárias: republica os vídeos já postados, nos horários de cada rotina
+  const rotinas = await executarRotinas(agora, 3, inicio + 35000);
+
+  // 4) Publica as tarefas agendadas da hora
   const due = await prisma.postagem.findMany({
     where: { status: "agendada", agendadaPara: { lte: agora } },
     orderBy: { agendadaPara: "asc" },
@@ -71,6 +80,7 @@ async function executar(req: Request) {
   const resumo = { destravadas: presos.count, finalizadas: finalizados, publicadas: 0, pendentes: 0, falhas: 0, adiadas: 0, ignoradas: 0 };
 
   for (const tarefa of due) {
+    if (Date.now() - inicio > 48000) break; // sobra pro próximo ciclo
     // Trava: só quem conseguir mudar o status pra "em_execucao" publica. Evita duplicar.
     const trava = await prisma.postagem.updateMany({
       where: { id: tarefa.id, status: "agendada" },
@@ -137,7 +147,7 @@ async function executar(req: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, executadoEm: agora.toISOString(), ...resumo });
+  return NextResponse.json({ ok: true, executadoEm: agora.toISOString(), ...resumo, rotinas });
 }
 
 export async function GET(req: Request) {

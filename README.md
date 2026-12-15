@@ -81,6 +81,50 @@ configurada ou os créditos acabarem, o app avisa e você pode colar o texto de 
 Em Vídeos e no Histórico há um botão "Abrir página do produto" que abre o link de afiliado.
 Na legenda, o link aparece no texto (Facebook e Telegram deixam clicável; Instagram não).
 
+## YouTube e YouTube Shorts
+
+Dois canais na lista (YouTube e YouTube Shorts), com **um só login do Google** que conecta os dois ao mesmo canal.
+Usa a YouTube Data API v3 (`videos.insert`, upload retomável): se a conexão cair no meio, o app pergunta ao
+YouTube até onde ele recebeu e continua dali. Os tokens ficam só no servidor; o token de acesso (1 hora) é
+renovado sozinho. Só aceita **vídeo** (produto só com foto não vai pro YouTube).
+
+**Ativar**
+1. No SQL Editor do Supabase: `alter table canal add column if not exists config text;`
+2. Google Cloud (console.cloud.google.com): crie um projeto e ative a **YouTube Data API v3**.
+3. Tela de permissão OAuth: tipo **Externo**, escopos `youtube.upload` e `youtube.readonly`, e o seu Gmail em
+   **Usuários de teste**. Links de privacidade e termos: `/privacidade` e `/termos` do app.
+4. Credenciais > ID do cliente OAuth > **Aplicativo da Web**, redirect:
+   `https://multipost-afiliado.vercel.app/api/auth/youtube/callback`
+5. No Vercel: `YOUTUBE_CLIENT_ID` e `YOUTUBE_CLIENT_SECRET`. Redeploy.
+6. Canais > YouTube > Conectar. Escolha a **privacidade padrão** (público, não listado ou privado) ali mesmo.
+
+**Título, descrição e hashtags** vêm dos dados reais do produto, sem IA: o título é o nome do produto (até 100
+caracteres, com "#Shorts" no canal Shorts), a descrição é o texto com preço, link de afiliado e aviso de
+publicidade, e as hashtags saem do nome do produto e da loja. (O app não tem IA hoje; dá pra ligar uma depois.)
+
+**Limites do Google**
+- Projeto sem **auditoria** do Google: os vídeos enviados por API ficam **privados**, mesmo se você escolher
+  público. O app avisa no Histórico. Pra liberar: formulário "YouTube API Services - Audit and Quota Extension".
+- Cota padrão de 10.000 unidades por dia; cada envio custa 1.600, ou seja, uns 6 vídeos por dia (YouTube e
+  Shorts somam). Ao acabar, o app tenta de novo depois, sem perder o horário.
+- Enquanto a tela de consentimento está em "Teste", a autorização expira em 7 dias. Clique em "Publicar app" lá.
+- Vídeo vertical de até 3 minutos vira Short sozinho no YouTube, mesmo no canal "YouTube" normal. O canal
+  "YouTube Shorts" só acrescenta #Shorts. Marcar os dois envia o mesmo vídeo duas vezes.
+
+## Rotina diária (republicar vídeos já postados)
+
+Na tela **Agenda**, seção **Rotina diária**: escolha as redes, quantos vídeos por dia (em cada rede), os
+horários e quantos dias esperar antes de um vídeo voltar (padrão 20). Todo dia, nos horários escolhidos, o
+app pega o vídeo já postado que está parado há mais tempo e o publica de novo com um texto diferente.
+
+- Só republica o que já foi publicado antes na mesma rede. Nunca produto novo, e nunca apaga nada.
+- Roda sozinha, **sem pedir aprovação**, enquanto estiver ativa. Pause quando quiser.
+- Se faltar vídeo liberado, posta só o que estiver disponível; o horário passa em branco.
+- Pra manter N por dia com X dias de espera, são necessários N × X vídeos (5 por dia com 20 dias = 100).
+  A tela mostra quantos estão liberados antes de ativar.
+- Um horário perdido (ex.: servidor fora do ar) é recuperado por até 1 hora; depois disso é pulado.
+- Precisa do agendador (pg_cron) configurado, igual à Agenda. SQL novo em `prisma/schema.sql` (tabela `rotina`).
+
 ## Gerar vídeo a partir das fotos do produto
 
 Na tela **Vídeos**, produtos que têm foto mas não têm vídeo ganham o botão **Gerar vídeo** (10 a 60 segundos).

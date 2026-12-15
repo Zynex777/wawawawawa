@@ -8,6 +8,7 @@ export const CANAIS_META: Record<string, { nome: string; icone: string }> = {
   whatsapp: { nome: "WhatsApp", icone: "MessageCircle" },
   mercadolivre: { nome: "Mercado Livre (vídeo)", icone: "ShoppingCart" },
   telegram: { nome: "Telegram", icone: "Send" },
+  youtube_shorts: { nome: "YouTube Shorts", icone: "Youtube" },
   threads: { nome: "Threads", icone: "AtSign" },
 };
 
@@ -25,8 +26,14 @@ export const REDES_COM_LOGIN_REAL: Record<string, string> = {
   instagram: "/api/auth/instagram",
   tiktok: "/api/auth/tiktok",
   threads: "/api/auth/threads",
+  youtube: "/api/auth/youtube",
+  youtube_shorts: "/api/auth/youtube",
   mercadolivre: "/api/auth/mercadolivre",
 };
 
 // Telegram não usa OAuth, mas também tem conexão real (token do bot)
 export const REDES_TRAVADAS_NO_ADMIN = [...Object.keys(REDES_COM_LOGIN_REAL), "telegram"];
+
+export const ehYoutube = (rede: string) => rede === "youtube" || rede === "youtube_shorts";
+export const urlVideoYoutube = (id: string, shorts: boolean) =>
+  shorts ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`;
