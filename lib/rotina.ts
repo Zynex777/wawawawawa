@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
-import { diaSP, horarioSP, LIMITE_POR_TIPO } from "@/lib/agenda";
+import { diaSP, horarioSP, diasDesdeSP, diaCombina, LIMITE_POR_TIPO } from "@/lib/agenda";
 import { escolherModelo, gerarTexto, TOTAL_MODELOS } from "@/lib/textos";
-import { publicarNoCanal } from "@/lib/publicar";
+import { buscarOrigem, repostarNoCanal } from "@/lib/repostagem";
 
 const DIA_MS = 24 * 3600e3;
 const JANELA_MS = 60 * 60e3; // um horário perdido só é recuperado por até 1 hora
@@ -14,7 +14,8 @@ export async function elegiveisParaCanal(
   canalId: string,
   usuarioId: string,
   intervaloDias: number,
-  agora = new Date()
+  agora = new Date(),
+  somenteIds?: string[]
 ) {
   // YouTube só aceita vídeo; as outras redes aceitam vídeo ou foto
   const canalInfo = await prisma.canal.findUnique({ where: { id: canalId }, select: { rede: true } });
@@ -41,9 +42,15 @@ export async function elegiveisParaCanal(
     }
   }
 
-  const limite = new Date(agora.getTime() - intervaloDias * DIA_MS);
+  // Conta em dias de calendário: o que saiu ontem já pode voltar hoje (com intervalo 1)
   return videos
-    .filter((v: { id: string }) => !ocupados.has(v.id) && ultimo.has(v.id) && ultimo.get(v.id)! <= limite)
+    .filter(
+      (v: { id: string }) =>
+        !ocupados.has(v.id) &&
+        ultimo.has(v.id) &&
+        (!somenteIds || somenteIds.includes(v.id)) &&
+        diasDesdeSP(ultimo.get(v.id)!, agora) >= intervaloDias
+    )
     .sort((a: { id: string }, b: { id: string }) => ultimo.get(a.id)!.getTime() - ultimo.get(b.id)!.getTime());
 }
 
@@ -55,7 +62,23 @@ export async function executarRotinas(agora: Date, maxPosts: number, prazo: numb
   const rotinas = await prisma.rotina.findMany({ where: { ativa: true } });
   const hoje = diaSP(agora);
 
-  for (const r of rotinas as { id: string; usuarioId: string; redes: string; horarios: string; intervaloDias: number }[]) {
+  type RotinaLinha = {
+    id: string;
+    usuarioId: string;
+    redes: string;
+    horarios: string;
+    intervaloDias: number;
+    frequencia: string;
+    diasSemana: string | null;
+    diaDoMes: number | null;
+    inicio: Date;
+    videosIds: string | null;
+    modoThreads: string;
+    modoTelegram: string;
+    legendaModo: string;
+  };
+  for (const r of rotinas as RotinaLinha[]) {
+    if (!diaCombina(r, agora)) continue; // hoje não é dia dessa rotina (semanal, quinzenal, mensal...)
     const canais = await prisma.canal.findMany({
       where: { usuarioId: r.usuarioId, rede: { in: r.redes.split(",") }, conectado: true, suporte: "automatico" },
     });
@@ -72,7 +95,7 @@ export async function executarRotinas(agora: Date, maxPosts: number, prazo: numb
         const chave = `rotina|${r.id}|${canal.id}|${slot.toISOString()}`;
         if (await prisma.postagem.findUnique({ where: { chave }, select: { id: true } })) continue;
 
-        const lista = await elegiveisParaCanal(canal.id, r.usuarioId, r.intervaloDias, agora);
+        const lista = await elegiveisParaCanal(canal.id, r.usuarioId, r.intervaloDias, agora, r.videosIds ? r.videosIds.split(",") : undefined);
         const video = lista[0];
         if (!video) continue; // nada elegível agora: o horário passa em branco
 
@@ -82,11 +105,28 @@ export async function executarRotinas(agora: Date, maxPosts: number, prazo: numb
           select: { modeloTexto: true },
         });
         const limiteTexto = LIMITE_POR_TIPO[canal.rede as keyof typeof LIMITE_POR_TIPO] ?? LIMITE_POR_TIPO.default;
-        let modelo = escolherModelo(anterior?.modeloTexto);
-        let texto = gerarTexto(video, modelo, limiteTexto);
-        for (let t = 0; !texto && t < TOTAL_MODELOS; t++) {
-          modelo = (modelo + 1) % TOTAL_MODELOS;
+        // Legenda: "mesma" reaproveita a última publicada desse vídeo (se houver); senão gera um texto novo
+        let texto: string | null = null;
+        let manterLegenda = false;
+        let modelo: number | null = null;
+        if (r.legendaModo === "mesma") {
+          const ultima = await prisma.postagem.findFirst({
+            where: { canalId: canal.id, videoId: video.id, status: "publicado", textoGerado: { not: null } },
+            orderBy: { dataPostada: "desc" },
+            select: { textoGerado: true },
+          });
+          if (ultima?.textoGerado) {
+            texto = ultima.textoGerado;
+            manterLegenda = true;
+          }
+        }
+        if (!texto) {
+          modelo = escolherModelo(anterior?.modeloTexto);
           texto = gerarTexto(video, modelo, limiteTexto);
+          for (let t = 0; !texto && t < TOTAL_MODELOS; t++) {
+            modelo = (modelo + 1) % TOTAL_MODELOS;
+            texto = gerarTexto(video, modelo, limiteTexto);
+          }
         }
         if (!texto) continue;
 
@@ -104,6 +144,7 @@ export async function executarRotinas(agora: Date, maxPosts: number, prazo: numb
               chave,
               textoGerado: texto,
               modeloTexto: modelo,
+              metodo: "repost", // marca como repostagem (o método real é gravado ao terminar)
             },
             select: { id: true },
           });
@@ -112,13 +153,24 @@ export async function executarRotinas(agora: Date, maxPosts: number, prazo: numb
         }
         resumo.iniciadas++;
 
-        const res = await publicarNoCanal(canal, video, texto, { aguardar: false });
+        const origem = await buscarOrigem(canal.id, video.id);
+        const res = await repostarNoCanal(canal, video, texto, {
+          modo: { threads: r.modoThreads === "nativo" ? "nativo" : "novo", telegram: r.modoTelegram === "novo" ? "novo" : "copia" },
+          origem,
+          legendaParaCopia: manterLegenda ? null : texto,
+        });
 
         if (res.estado === "publicado") {
-          await prisma.postagem.update({ where: { id: reservada.id }, data: { status: "publicado", dataPostada: new Date() } });
+          await prisma.postagem.update({
+            where: { id: reservada.id },
+            data: { status: "publicado", dataPostada: new Date(), publicadoId: res.publicadoId ?? null, metodo: res.metodo, erro: res.nota ?? null },
+          });
           resumo.publicadas++;
         } else if (res.estado === "pendente") {
-          await prisma.postagem.update({ where: { id: reservada.id }, data: { status: "pendente", externoId: res.externoId } });
+          await prisma.postagem.update({
+            where: { id: reservada.id },
+            data: { status: "pendente", externoId: res.externoId, metodo: res.metodo, erro: res.nota ?? null },
+          });
           resumo.pendentes++;
         } else if (res.temporario) {
           // Serviço fora do ar (ex.: cota do Supabase): libera o horário pra tentar de novo na próxima execução

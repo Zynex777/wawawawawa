@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
     const redes = (url.searchParams.get("redes") ?? "").split(",").filter(Boolean);
-    const intervalo = Math.max(1, Number(url.searchParams.get("intervalo") ?? 20));
+    const intervalo = Math.max(1, Number(url.searchParams.get("intervalo") ?? 1));
     const usuario = await getOrCreateUsuario();
     const canais = await prisma.canal.findMany({ where: { usuarioId: usuario.id, rede: { in: redes } } });
 

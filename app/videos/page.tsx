@@ -156,6 +156,7 @@ function VideosConteudo() {
     <div>
       <h1 className="text-2xl font-bold">Vídeos</h1>
       <p className="mt-1 text-muted">Uma pasta por loja. Toque numa pasta pra ver os produtos dela.</p>
+      <Link href="/repostagem" className="mt-1 inline-block text-sm font-semibold text-cobalt">Central de Repostagem →</Link>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
         {pastas.map((loja) => {

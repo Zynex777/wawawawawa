@@ -4,7 +4,8 @@ import { publicarNoCanal, finalizarPendenteYoutube } from "@/lib/publicar";
 import { executarRotinas } from "@/lib/rotina";
 import { garantirBucketVideos } from "@/lib/supabase-admin";
 import { statusContainer, publicarContainer } from "@/lib/instagram";
-import { finalizarPostPendente } from "@/lib/threads";
+import { finalizarPostPendenteComId } from "@/lib/threads";
+import { processarRepost, ehTarefaRepost } from "@/lib/repostagem";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -45,8 +46,12 @@ async function executar(req: Request) {
       }
       const token = p.canal.accessToken!;
       if (p.canal.rede === "threads") {
-        if ((await finalizarPostPendente(p.canal.contaId!, token, p.externoId!)) === "publicado") {
-          await prisma.postagem.update({ where: { id: p.id }, data: { status: "publicado", dataPostada: new Date() } });
+        const fim = await finalizarPostPendenteComId(p.canal.contaId!, token, p.externoId!);
+        if (fim.estado === "publicado") {
+          await prisma.postagem.update({
+            where: { id: p.id },
+            data: { status: "publicado", dataPostada: new Date(), publicadoId: fim.id ?? null },
+          });
           finalizados++;
         }
       } else {
@@ -91,6 +96,15 @@ async function executar(req: Request) {
       continue;
     }
 
+    if (ehTarefaRepost(tarefa.metodo)) {
+      const fim = await processarRepost(tarefa);
+      if (fim === "publicado") resumo.publicadas++;
+      else if (fim === "pendente") resumo.pendentes++;
+      else if (fim === "adiada") resumo.adiadas++;
+      else resumo.falhas++;
+      continue;
+    }
+
     const canal = await prisma.canal.findUnique({ where: { id: tarefa.canalId } });
     const video = await prisma.video.findUnique({ where: { id: tarefa.videoId } });
     if (!canal || !video || !tarefa.textoGerado) {
@@ -107,7 +121,7 @@ async function executar(req: Request) {
     if (r.estado === "publicado") {
       await prisma.postagem.update({
         where: { id: tarefa.id },
-        data: { status: "publicado", dataPostada: new Date(), erro: null },
+        data: { status: "publicado", dataPostada: new Date(), erro: null, publicadoId: r.publicadoId ?? null },
       });
       resumo.publicadas++;
     } else if (r.estado === "pendente") {

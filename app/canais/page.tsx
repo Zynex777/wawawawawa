@@ -94,27 +94,6 @@ function TelegramCard({ conectado, contaConectada }: { conectado: boolean; conta
 function CanaisConteudo() {
   const { canais, toggleCanal, carregando, recarregar } = useApp();
 
-  const [desconectando, setDesconectando] = useState(false);
-
-  async function desconectarTikTok() {
-    if (!confirm("Desconectar o TikTok deste Multipost? Os agendamentos serão mantidos. Confira a conta antes de voltar a publicar.")) return;
-    setDesconectando(true);
-    try {
-      const res = await fetch("/api/admin/tiktok/desconectar", { method: "POST" });
-      if (res.status === 401) {
-        alert("Entre como administrador e clique em Desconectar novamente.");
-        window.location.assign("/admin/login?voltar=canais");
-        return;
-      }
-      if (!res.ok || !(await res.json()).ok) throw new Error();
-      await recarregar();
-    } catch {
-      alert("Não foi possível confirmar a desconexão. Atualize a página e tente novamente.");
-    } finally {
-      setDesconectando(false);
-    }
-  }
-
   async function desconectarYoutube() {
     if (!confirm("Desconectar o YouTube e o YouTube Shorts? A autorização também é revogada no Google.")) return;
     await fetch("/api/canais/youtube/desconectar", { method: "POST" });
@@ -167,7 +146,7 @@ function CanaisConteudo() {
           const Icone = (Icons as any)[iconeCanal(canal.rede)] ?? Icons.Radio;
           const linkLoginReal = REDES_COM_LOGIN_REAL[canal.rede];
           return (
-            <div key={canal.id} className="flex items-center justify-between flex-wrap gap-3 py-4">
+            <div key={canal.id} className="flex items-center justify-between py-4">
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 items-center justify-center rounded-md border border-line">
                   <Icone size={18} />
@@ -199,13 +178,7 @@ function CanaisConteudo() {
                   <span className="flex items-center gap-1.5 rounded-md bg-success/10 px-3 py-1.5 text-xs font-semibold text-success">
                     <Check size={14} /> Conectado
                   </span>
-                  {canal.rede === "tiktok" && (
-                    <button type="button" disabled={desconectando} onClick={desconectarTikTok}
-                      className="text-xs font-semibold text-coral disabled:opacity-60">
-                      {desconectando ? "Desconectando…" : "Desconectar"}
-                    </button>
-                  )}
-                  {linkLoginReal && !(canal.rede === "tiktok" && desconectando) && (
+                  {linkLoginReal && (
                     <a href={linkLoginReal} className="text-xs font-semibold text-cobalt">
                       Reconectar
                     </a>

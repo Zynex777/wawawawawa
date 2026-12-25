@@ -1,6 +1,6 @@
 // Threads API (Meta). Usa o mesmo app da Meta, com o produto "Threads API".
 // Texto, foto e vídeo. O link no texto fica clicável.
-const BASE = "https://graph.threads.net/v1.0";
+const base = () => process.env.THREADS_API_BASE ?? "https://graph.threads.net/v1.0";
 
 export function urlAutorizacaoThreads(redirectUri: string, state: string) {
   const params = new URLSearchParams({
@@ -58,7 +58,7 @@ export async function renovarToken(tokenLongo: string) {
 
 export async function buscarPerfilThreads(accessToken: string) {
   const data = await lerJson(
-    await fetch(`${BASE}/me?fields=id,username&access_token=${encodeURIComponent(accessToken)}`)
+    await fetch(`${base()}/me?fields=id,username&access_token=${encodeURIComponent(accessToken)}`)
   );
   return { id: String(data.id), username: data.username as string | undefined };
 }
@@ -68,7 +68,7 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function criarContainer(userId: string, token: string, campos: Record<string, string>) {
   const data = await lerJson(
-    await fetch(`${BASE}/${userId}/threads`, {
+    await fetch(`${base()}/${userId}/threads`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ ...campos, access_token: token }),
@@ -79,14 +79,14 @@ async function criarContainer(userId: string, token: string, campos: Record<stri
 
 async function statusContainer(containerId: string, token: string) {
   const data = await lerJson(
-    await fetch(`${BASE}/${containerId}?fields=status,error_message&access_token=${encodeURIComponent(token)}`)
+    await fetch(`${base()}/${containerId}?fields=status,error_message&access_token=${encodeURIComponent(token)}`)
   );
   return { status: data.status as string, detalhe: data.error_message as string | undefined };
 }
 
 async function publicarContainer(userId: string, token: string, containerId: string) {
   const data = await lerJson(
-    await fetch(`${BASE}/${userId}/threads_publish`, {
+    await fetch(`${base()}/${userId}/threads_publish`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ creation_id: containerId, access_token: token }),
@@ -104,7 +104,7 @@ export async function publicarPost(opts: {
   urlImagem?: string;
   urlVideo?: string;
   limiteMs?: number;
-}): Promise<{ resultado: "publicado" | "processando"; containerId: string }> {
+}): Promise<{ resultado: "publicado" | "processando"; containerId: string; publicadoId?: string }> {
   const texto = opts.texto.slice(0, 500);
   const tipo: TipoMidia = opts.urlVideo ? "VIDEO" : opts.urlImagem ? "IMAGE" : "TEXT";
 
@@ -115,8 +115,8 @@ export async function publicarPost(opts: {
   const containerId = await criarContainer(opts.userId, opts.token, campos);
 
   if (tipo === "TEXT") {
-    await publicarContainer(opts.userId, opts.token, containerId);
-    return { resultado: "publicado", containerId };
+    const publicadoId = await publicarContainer(opts.userId, opts.token, containerId);
+    return { resultado: "publicado", containerId, publicadoId };
   }
 
   const limite = opts.limiteMs ?? 40000;
@@ -125,8 +125,8 @@ export async function publicarPost(opts: {
     await esperar(4000);
     const { status, detalhe } = await statusContainer(containerId, opts.token);
     if (status === "FINISHED") {
-      await publicarContainer(opts.userId, opts.token, containerId);
-      return { resultado: "publicado", containerId };
+      const publicadoId = await publicarContainer(opts.userId, opts.token, containerId);
+      return { resultado: "publicado", containerId, publicadoId };
     }
     if (status === "ERROR" || status === "EXPIRED") {
       throw new Error(`O Threads recusou a mídia (${detalhe ?? status}).`);
@@ -146,4 +146,52 @@ export async function finalizarPostPendente(userId: string, token: string, conta
     throw new Error(`O Threads recusou a mídia (${detalhe ?? status}).`);
   }
   return "processando" as const;
+}
+
+// Igual a finalizarPostPendente, mas devolve o id da publicação (pra poder repostar depois)
+export async function finalizarPostPendenteComId(
+  userId: string,
+  token: string,
+  containerId: string
+): Promise<{ estado: "publicado" | "processando"; id?: string }> {
+  const { status, detalhe } = await statusContainer(containerId, token);
+  if (status === "FINISHED") {
+    const id = await publicarContainer(userId, token, containerId);
+    return { estado: "publicado", id };
+  }
+  if (status === "ERROR" || status === "EXPIRED") {
+    throw new Error(`O Threads recusou a mídia (${detalhe ?? status}).`);
+  }
+  return { estado: "processando" };
+}
+
+// Repost NATIVO (oficial): o post aparece na aba "Reposts" do perfil. Não muda a legenda.
+export async function repostarPost(token: string, idDoPost: string): Promise<{ id: string }> {
+  const data = await lerJson(
+    await fetch(`${base()}/${idDoPost}/repost`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ access_token: token }),
+    })
+  );
+  return { id: String(data.id) };
+}
+
+// Lista os posts do perfil (mais novos primeiro) pra recuperar os ids de publicações antigas
+export async function listarPostsThreads(
+  userId: string,
+  token: string,
+  maxPaginas = 4
+): Promise<{ id: string; text?: string; timestamp?: string }[]> {
+  const posts: { id: string; text?: string; timestamp?: string }[] = [];
+  let depois: string | undefined;
+  for (let i = 0; i < maxPaginas; i++) {
+    const params = new URLSearchParams({ fields: "id,text,timestamp", limit: "50", access_token: token });
+    if (depois) params.set("after", depois);
+    const data = await lerJson(await fetch(`${base()}/${userId}/threads?${params.toString()}`));
+    posts.push(...(data.data ?? []));
+    depois = data.paging?.cursors?.after;
+    if (!depois || !data.paging?.next) break;
+  }
+  return posts;
 }

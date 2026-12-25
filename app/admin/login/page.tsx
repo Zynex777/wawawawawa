@@ -20,7 +20,7 @@ export default function AdminLogin() {
     });
     setCarregando(false);
     if (res.ok) {
-      router.push(new URLSearchParams(window.location.search).get("voltar") === "canais" ? "/canais" : "/admin");
+      router.push("/admin");
       router.refresh();
     } else {
       const data = await res.json().catch(() => ({}));

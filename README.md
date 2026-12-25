@@ -81,6 +81,30 @@ configurada ou os créditos acabarem, o app avisa e você pode colar o texto de 
 Em Vídeos e no Histórico há um botão "Abrir página do produto" que abre o link de afiliado.
 Na legenda, o link aparece no texto (Facebook e Telegram deixam clicável; Instagram não).
 
+## Central de Repostagem Automática (`/repostagem`)
+
+Reposta o que já foi publicado, **sem enviar o vídeo de novo quando a rede permite**. Acesso: link na Agenda e em Vídeos.
+
+| Rede | Como reposta |
+|---|---|
+| Threads | **Repost nativo** (`POST /{id}/repost`): aparece na aba "Reposts", legenda igual. Ou post novo, à sua escolha. Se o Threads recusar, publica como post novo e avisa. |
+| Telegram | **Cópia da mensagem** (`copyMessage`): não reenvia o arquivo, sem "encaminhado de", com legenda nova opcional. Se a original não existir mais, reenvia. |
+| Facebook / Instagram | Não existe repost pela API. O app publica de novo o arquivo guardado. |
+
+- Cada publicação guarda o identificador na rede (Threads e Telegram). Vale para o que foi publicado depois desta
+  atualização. No Threads, o botão **Liberar o repost nativo nas publicações antigas** recupera os antigos pelo link
+  de afiliado e pela data. No Telegram não dá: o bot não consegue listar o histórico do canal.
+- **Repostar agora:** escolha as redes e os vídeos (um a um ou todos), edite a legenda se quiser (o link de afiliado
+  precisa continuar nela) e confirme. Só sai com a sua confirmação. Proteção contra clique duplo.
+- **Repostagem automática:** todos os dias, toda semana, a cada 15 dias, todo mês ou dias da semana à sua escolha,
+  nos horários que definir. Dá pra limitar a vídeos escolhidos e manter a última legenda ou gerar texto novo.
+- **Espera mínima em dias de calendário** (fuso de São Paulo): com 1 dia, o que foi postado hoje já fica liberado
+  amanhã, mesmo de manhã cedo.
+- **Relatório** dos últimos 30 dias: concluídas, falhas e pendentes por rede, e o método usado em cada uma.
+- Falha temporária (rede fora do ar, cota) tenta de novo; erro de rede no repost não vira post novo, pra não duplicar.
+
+SQL novo: o bloco "Central de repostagem" do final do `prisma/schema.sql`.
+
 ## YouTube e YouTube Shorts
 
 Dois canais na lista (YouTube e YouTube Shorts), com **um só login do Google** que conecta os dois ao mesmo canal.
@@ -122,7 +146,7 @@ app pega o vídeo já postado que está parado há mais tempo e o publica de nov
 - Se faltar vídeo liberado, posta só o que estiver disponível; o horário passa em branco.
 - Pra manter N por dia com X dias de espera, são necessários N × X vídeos (5 por dia com 20 dias = 100).
   A tela mostra quantos estão liberados antes de ativar.
-- Um horário perdido (ex.: servidor fora do ar) é recuperado por até 1 hora; depois disso é pulado.
+- A espera padrão da repostagem agora é de 1 dia (calendário). Um horário perdido (ex.: servidor fora do ar) é recuperado por até 1 hora; depois disso é pulado.
 - Precisa do agendador (pg_cron) configurado, igual à Agenda. SQL novo em `prisma/schema.sql` (tabela `rotina`).
 
 ## Gerar vídeo a partir das fotos do produto

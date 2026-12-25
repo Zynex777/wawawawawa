@@ -89,3 +89,15 @@ create table if not exists rotina (
 
 -- YouTube: configuração por canal (privacidade padrão)
 alter table canal add column if not exists config text;
+
+-- Central de repostagem
+alter table postagem add column if not exists publicado_id text;
+alter table postagem add column if not exists metodo text;
+alter table rotina add column if not exists frequencia text not null default 'diaria';
+alter table rotina add column if not exists dias_semana text;
+alter table rotina add column if not exists dia_do_mes int;
+alter table rotina add column if not exists inicio timestamptz not null default now();
+alter table rotina add column if not exists videos_ids text;
+alter table rotina add column if not exists modo_threads text not null default 'novo';
+alter table rotina add column if not exists modo_telegram text not null default 'copia';
+alter table rotina add column if not exists legenda_modo text not null default 'nova';

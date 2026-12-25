@@ -9,7 +9,7 @@ import { publicarReel, publicarFoto, renovarToken, statusContainer, publicarCont
 import { montarLegendaComLink } from "@/lib/legenda";
 import { publicarNoCanal, finalizarPendenteYoutube } from "@/lib/publicar";
 import { garantirBucketVideos } from "@/lib/supabase-admin";
-import { publicarPost as publicarThreads, finalizarPostPendente as finalizarThreads, renovarToken as renovarThreads } from "@/lib/threads";
+import { publicarPost as publicarThreads, finalizarPostPendenteComId as finalizarThreads, renovarToken as renovarThreads } from "@/lib/threads";
 
 export const dynamic = "force-dynamic";
 // O Instagram leva alguns segundos processando o vídeo antes de publicar
@@ -86,8 +86,11 @@ async function finalizarReelsPendentes(usuarioId: string) {
       }
       if (p.canal.rede === "threads") {
         const resultado = await finalizarThreads(p.canal.contaId!, token, p.externoId!);
-        if (resultado === "publicado") {
-          await prisma.postagem.update({ where: { id: p.id }, data: { status: "publicado", dataPostada: new Date() } });
+        if (resultado.estado === "publicado") {
+          await prisma.postagem.update({
+            where: { id: p.id },
+            data: { status: "publicado", dataPostada: new Date(), publicadoId: resultado.id ?? null },
+          });
         }
         continue;
       }
@@ -197,12 +200,20 @@ export async function POST(req: Request) {
           }
 
           if (canal.rede === "telegram" && conectado && canal.contaId && tipo) {
-            if (tipo === "video") {
-              await publicarVideoTelegram(canal.accessToken!, canal.contaId, video.urlArquivo!, legendaComLink);
-            } else {
-              await publicarFotoTelegram(canal.accessToken!, canal.contaId, video.urlImagem!, legendaComLink);
-            }
-            return publicado();
+            const msg =
+              tipo === "video"
+                ? await publicarVideoTelegram(canal.accessToken!, canal.contaId, video.urlArquivo!, legendaComLink)
+                : await publicarFotoTelegram(canal.accessToken!, canal.contaId, video.urlImagem!, legendaComLink);
+            // Guarda o id da mensagem: é o que permite repostar depois sem reenviar o arquivo
+            return prisma.postagem.create({
+              data: {
+                videoId,
+                canalId: canal.id,
+                status: "publicado",
+                dataPostada: new Date(),
+                publicadoId: msg?.message_id != null ? String(msg.message_id) : null,
+              },
+            });
           }
 
           if (canal.rede === "threads" && conectado && canal.contaId) {
@@ -218,7 +229,11 @@ export async function POST(req: Request) {
               urlVideo: tipo === "video" ? video.urlArquivo! : undefined,
               urlImagem: tipo === "foto" ? video.urlImagem! : undefined,
             });
-            if (r.resultado === "publicado") return publicado();
+            if (r.resultado === "publicado") {
+              return prisma.postagem.create({
+                data: { videoId, canalId: canal.id, status: "publicado", dataPostada: new Date(), publicadoId: r.publicadoId ?? null },
+              });
+            }
             return prisma.postagem.create({
               data: { videoId, canalId: canal.id, status: "pendente", externoId: r.containerId },
             });

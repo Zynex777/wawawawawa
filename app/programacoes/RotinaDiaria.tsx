@@ -34,7 +34,7 @@ export default function RotinaDiaria() {
   const [redes, setRedes] = useState<string[]>([]);
   const [porDia, setPorDia] = useState(5);
   const [horarios, setHorarios] = useState(gerarHorarios(5).join(", "));
-  const [intervalo, setIntervalo] = useState(20);
+  const [intervalo, setIntervalo] = useState(1);
   const [previa, setPrevia] = useState<{ rede: string; elegiveis: number }[]>([]);
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);

@@ -33,14 +33,14 @@ export type VideoPublicacao = {
 };
 
 export type ResultadoPublicacao =
-  | { estado: "publicado"; externoId?: string }
+  | { estado: "publicado"; externoId?: string; publicadoId?: string }
   | { estado: "pendente"; externoId: string }
   | { estado: "falhou"; erro: string; temporario?: boolean };
 
 const SETE_DIAS = 7 * 24 * 3600 * 1000;
 
 // Renova token de Instagram/Threads quando faltar menos de 7 dias
-async function tokenAtual(canal: CanalPublicacao): Promise<string> {
+export async function tokenAtual(canal: CanalPublicacao): Promise<string> {
   const token = canal.accessToken!;
   if (!canal.expiraEm || canal.expiraEm.getTime() - Date.now() >= SETE_DIAS) return token;
   if (canal.rede !== "instagram" && canal.rede !== "threads") return token;
@@ -172,9 +172,11 @@ export async function publicarNoCanal(
     }
 
     if (canal.rede === "telegram" && canal.contaId && tipo) {
-      if (tipo === "video") await publicarVideoTelegram(canal.accessToken, canal.contaId, video.urlArquivo!, texto);
-      else await publicarFotoTelegram(canal.accessToken, canal.contaId, video.urlImagem!, texto);
-      return { estado: "publicado" };
+      const msg =
+        tipo === "video"
+          ? await publicarVideoTelegram(canal.accessToken, canal.contaId, video.urlArquivo!, texto)
+          : await publicarFotoTelegram(canal.accessToken, canal.contaId, video.urlImagem!, texto);
+      return { estado: "publicado", publicadoId: msg?.message_id != null ? String(msg.message_id) : undefined };
     }
 
     if (canal.rede === "instagram" && canal.contaId && tipo) {
@@ -199,7 +201,7 @@ export async function publicarNoCanal(
         limiteMs,
       });
       return r.resultado === "publicado"
-        ? { estado: "publicado" }
+        ? { estado: "publicado", publicadoId: r.publicadoId }
         : { estado: "pendente", externoId: r.containerId };
     }
 

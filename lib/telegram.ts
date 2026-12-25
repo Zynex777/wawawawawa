@@ -1,9 +1,11 @@
+const tgBase = () => process.env.TELEGRAM_API_BASE ?? "https://api.telegram.org";
+
 // Telegram não usa OAuth — o "login" é colar o token do bot (criado no
 // @BotFather) e o ID do chat/canal onde ele vai postar.
 
 export async function verificarChatTelegram(botToken: string, chatId: string): Promise<string> {
   const res = await fetch(
-    `https://api.telegram.org/bot${botToken}/getChat?chat_id=${encodeURIComponent(chatId)}`
+    `${tgBase()}/bot${botToken}/getChat?chat_id=${encodeURIComponent(chatId)}`
   );
   const data = await res.json();
   if (!data.ok) {
@@ -30,7 +32,7 @@ export async function publicarVideoTelegram(
   form.append("supports_streaming", "true");
   form.append("video", new Blob([bytes], { type: "video/mp4" }), "video.mp4");
 
-  const res = await fetch(`https://api.telegram.org/bot${botToken}/sendVideo`, {
+  const res = await fetch(`${tgBase()}/bot${botToken}/sendVideo`, {
     method: "POST",
     body: form,
   });
@@ -55,11 +57,31 @@ export async function publicarFotoTelegram(
   form.append("caption", legenda.slice(0, 1024));
   form.append("photo", new Blob([bytes], { type: "image/jpeg" }), "produto.jpg");
 
-  const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+  const res = await fetch(`${tgBase()}/bot${botToken}/sendPhoto`, {
     method: "POST",
     body: form,
   });
   const data = await res.json();
   if (!data.ok) throw new Error(data.description || "Falha ao publicar a foto no Telegram");
+  return data.result;
+}
+
+// Cópia NATIVA da mensagem (sem reenviar o arquivo e sem "encaminhado de").
+// Sem legenda nova, mantém a original; com legenda nova (até 1024 caracteres), troca.
+export async function copiarMensagemTelegram(
+  botToken: string,
+  chatId: string,
+  messageId: string,
+  legendaNova?: string | null
+): Promise<{ message_id: number }> {
+  const corpo: Record<string, string | number> = { chat_id: chatId, from_chat_id: chatId, message_id: Number(messageId) };
+  if (legendaNova) corpo.caption = legendaNova.slice(0, 1024);
+  const res = await fetch(`${tgBase()}/bot${botToken}/copyMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(corpo),
+  });
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.description || "Falha ao copiar a mensagem no Telegram");
   return data.result;
 }

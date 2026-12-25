@@ -97,6 +97,7 @@ export default function Programacoes() {
   return (
     <div>
       <h1 className="text-2xl font-bold">Agenda</h1>
+      <a href="/repostagem" className="mt-2 inline-block text-sm font-semibold text-cobalt">Central de Repostagem Automática →</a>
       <p className="mt-1 text-muted">
         Escolhe as redes, o período e os horários. O app gera os textos e as publicações, e você aprova antes de
         sair. Nada é publicado enquanto não for aprovado.
