@@ -47,7 +47,10 @@ export default function ImportarProduto() {
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [nomeManual, setNomeManual] = useState("");
   const [arquivoGaleria, setArquivoGaleria] = useState<File | null>(null);
-  const [fotoGaleria, setFotoGaleria] = useState<File | null>(null);
+  // Fotos para o vídeo: de 1 a 5, somando as da loja marcadas e as enviadas da galeria.
+  const [fotosLoja, setFotosLoja] = useState<string[]>([]);
+  const [fotosGaleria, setFotosGaleria] = useState<File[]>([]);
+  const MAX_FOTOS = 5;
   const [legenda, setLegenda] = useState("Confira essa oferta 🔥");
   const [salvando, setSalvando] = useState(false);
   const [statusUpload, setStatusUpload] = useState("");
@@ -117,6 +120,9 @@ export default function ImportarProduto() {
       const data: Resultado = await res.json();
       setResultado(data);
       setNomeManual(data.nome ?? data.nomeSugerido ?? "");
+      const doProduto = Array.from(new Set([data.imagemUrl, ...(data.imagens ?? [])].filter(Boolean) as string[]));
+      setFotosLoja(doProduto.slice(0, MAX_FOTOS));
+      setFotosGaleria([]);
     } catch {
       setResultado({ loja: null, encontrado: false, manual: true, aviso: "Falha ao buscar o link." });
     } finally {
@@ -152,6 +158,29 @@ export default function ImportarProduto() {
     return data.publicUrl;
   }
 
+  const totalFotos = fotosLoja.length + fotosGaleria.length;
+
+  function alternarFotoLoja(url: string) {
+    setFotosLoja((atual) => {
+      if (atual.includes(url)) return atual.filter((u) => u !== url);
+      if (atual.length + fotosGaleria.length >= MAX_FOTOS) {
+        alert(`O máximo é ${MAX_FOTOS} fotos por produto. Desmarque uma antes de escolher outra.`);
+        return atual;
+      }
+      return [...atual, url];
+    });
+  }
+
+  function adicionarFotosGaleria(lista: FileList | null) {
+    if (!lista) return;
+    const novas = Array.from(lista);
+    const vagas = MAX_FOTOS - totalFotos;
+    if (novas.length > vagas) {
+      alert(`Cabem só mais ${Math.max(vagas, 0)} foto(s) (máximo ${MAX_FOTOS}). Peguei as primeiras.`);
+    }
+    setFotosGaleria((atual) => [...atual, ...novas.slice(0, Math.max(vagas, 0))]);
+  }
+
   async function finalizar() {
     if (!resultado) return;
     const nomeFinal = (resultado.manual ? nomeManual : resultado.nome ?? nomeManual).trim();
@@ -167,10 +196,11 @@ export default function ImportarProduto() {
 
     setSalvando(true);
     let urlArquivo: string | undefined;
-    let urlImagem: string | undefined = resultado.imagemUrl || undefined;
-    if (fotoGaleria) {
+    // Ordem final: primeiro as da loja marcadas, depois as da galeria. A primeira vira a foto principal.
+    const listaFotos: string[] = [...fotosLoja];
+    for (const f of fotosGaleria) {
       try {
-        urlImagem = await enviarFotoGaleria(fotoGaleria);
+        listaFotos.push(await enviarFotoGaleria(f));
       } catch (e: any) {
         setSalvando(false);
         setStatusUpload("");
@@ -178,6 +208,8 @@ export default function ImportarProduto() {
         return;
       }
     }
+    const fotosFinais = listaFotos.slice(0, MAX_FOTOS);
+    const urlImagem: string | undefined = fotosFinais[0];
     if (arquivoGaleria) {
       try {
         urlArquivo = await enviarVideoGaleria(arquivoGaleria);
@@ -201,7 +233,7 @@ export default function ImportarProduto() {
         detalhes: JSON.stringify({
           ...(resultado.detalhes ?? {}),
           precoTexto: resultado.precoTexto,
-          imagens: resultado.imagens ?? (resultado.detalhes as any)?.imagens,
+          imagens: fotosFinais,
         }),
       });
       router.push("/videos");
@@ -332,22 +364,79 @@ export default function ImportarProduto() {
 
           <div>
             <label className="text-xs font-semibold text-muted">
-              Foto do produto {resultado.imagemUrl ? "(vou usar a da loja; escolha outra se quiser)" : "(usada quando não tiver vídeo)"}
+              Fotos do produto para o vídeo ({totalFotos}/{MAX_FOTOS}) — de 1 a 5
             </label>
-            <label className="mt-1 flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line py-4 text-sm text-muted hover:border-ink">
+            <p className="mt-0.5 text-xs text-muted">
+              Toque numa foto da loja para marcar ou desmarcar. A primeira é a principal. O vídeo gerado usa estas fotos.
+            </p>
+            {fotosLoja.length + (resultado.imagens?.length ?? 0) > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {Array.from(new Set([resultado.imagemUrl, ...(resultado.imagens ?? [])].filter(Boolean) as string[]))
+                  .slice(0, 8)
+                  .map((url) => {
+                    const pos = fotosLoja.indexOf(url);
+                    return (
+                      <button
+                        type="button"
+                        key={url}
+                        onClick={() => alternarFotoLoja(url)}
+                        className={`relative h-16 w-16 overflow-hidden rounded-md border-2 ${
+                          pos >= 0 ? "border-cobalt" : "border-line opacity-60"
+                        }`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={url} alt="" className="h-full w-full object-cover" />
+                        {pos >= 0 && (
+                          <span className="absolute right-0.5 top-0.5 rounded bg-cobalt px-1 text-[10px] font-bold text-paper">
+                            {pos + 1}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
+            {fotosGaleria.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {fotosGaleria.map((f, i) => (
+                  <div key={i} className="relative h-16 w-16 overflow-hidden rounded-md border-2 border-cobalt">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={URL.createObjectURL(f)} alt="" className="h-full w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setFotosGaleria((a) => a.filter((_, j) => j !== i))}
+                      className="absolute right-0.5 top-0.5 rounded bg-ink px-1 text-[10px] font-bold text-paper"
+                      aria-label="Remover foto"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <label
+              className={`mt-2 flex items-center justify-center gap-2 rounded-md border border-dashed border-line py-4 text-sm text-muted ${
+                totalFotos >= MAX_FOTOS ? "opacity-50" : "cursor-pointer hover:border-ink"
+              }`}
+            >
               <Upload size={16} />
-              {fotoGaleria ? fotoGaleria.name : "Escolher foto da galeria"}
+              {totalFotos >= MAX_FOTOS ? "Limite de 5 fotos" : "Adicionar fotos da galeria"}
               <input
                 type="file"
                 accept="image/*"
+                multiple
+                disabled={totalFotos >= MAX_FOTOS}
                 className="hidden"
-                onChange={(e) => setFotoGaleria(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  adicionarFotosGaleria(e.target.files);
+                  e.target.value = "";
+                }}
               />
             </label>
           </div>
 
           <p className="text-xs text-muted">
-            Sem vídeo, o post sai com a foto. Sem vídeo e sem foto, o Facebook e o Telegram não recebem nada
+            Sem vídeo, o post sai com a foto principal (ou gere o vídeo com as fotos na tela Vídeos). Sem vídeo e sem foto, o Facebook e o Telegram não recebem nada
             e o item cai como manual.
           </p>
 

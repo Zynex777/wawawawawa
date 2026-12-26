@@ -193,3 +193,6 @@ mostra qual dos dois é.
 ## Stack
 
 Next.js 14 + TypeScript + Tailwind + Prisma + Supabase (Postgres + Storage) + ffmpeg.wasm, no Vercel.
+
+## Fotos para o vídeo (1 a 5)
+Na tela Importar você marca as fotos da loja e/ou adiciona fotos da galeria (máximo 5). A primeira é a principal; a lista inteira fica em `detalhes.imagens` e o "Gerar vídeo" usa essas fotos, na ordem.

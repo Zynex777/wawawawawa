@@ -30,6 +30,7 @@ export async function POST(req: Request) {
     const imagens = Array.from(
       new Set([video.urlImagem, ...(Array.isArray(d.imagens) ? d.imagens : [])].filter(Boolean) as string[])
     );
+    imagens.splice(5); // no máximo 5 fotos por vídeo
     if (imagens.length === 0) {
       return NextResponse.json({ erro: "Esse produto não tem foto pra criar o vídeo." }, { status: 400 });
     }

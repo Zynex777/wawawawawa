@@ -7,6 +7,15 @@ import { useApp } from "@/components/store";
 import { Send, Film, ExternalLink, Share2, Folder, ChevronLeft } from "lucide-react";
 import { gerarTexto, escolherModelo } from "@/lib/textos";
 
+function nFotos(v: { urlImagem?: string | null; detalhes?: string | null }): number {
+  let lista: string[] = [];
+  try {
+    const d = v.detalhes ? JSON.parse(v.detalhes) : {};
+    if (Array.isArray(d.imagens)) lista = d.imagens;
+  } catch {}
+  return Math.min(5, new Set([v.urlImagem, ...lista].filter(Boolean)).size) || 1;
+}
+
 async function compartilhar(v: { produtoNome: string; urlArquivo?: string | null; urlImagem?: string | null; linkAfiliado: string; detalhes?: string | null }) {
   const midia = v.urlArquivo ?? v.urlImagem;
   const texto = gerarTexto(v, escolherModelo(null), 2000) ?? `${v.produtoNome}\n\n🔗 Link de afiliado\n${v.linkAfiliado}`;
@@ -93,7 +102,7 @@ function VideosConteudo() {
                   disabled={gerandoId !== null}
                   className="rounded-md bg-cobalt px-2.5 py-1 text-xs font-semibold text-paper disabled:opacity-50"
                 >
-                  {gerandoId === v.id ? "Gerando… (até 1 min)" : "Gerar vídeo"}
+                  {gerandoId === v.id ? "Gerando… (até 1 min)" : `Gerar vídeo (${nFotos(v)} foto${nFotos(v) === 1 ? "" : "s"})`}
                 </button>
               </div>
             )}
