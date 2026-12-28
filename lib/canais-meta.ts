@@ -10,6 +10,7 @@ export const CANAIS_META: Record<string, { nome: string; icone: string }> = {
   telegram: { nome: "Telegram", icone: "Send" },
   youtube_shorts: { nome: "YouTube Shorts", icone: "Youtube" },
   threads: { nome: "Threads", icone: "AtSign" },
+  pinterest: { nome: "Pinterest", icone: "Pin" },
 };
 
 export function nomeCanal(rede: string) {
@@ -27,6 +28,7 @@ export const REDES_COM_LOGIN_REAL: Record<string, string> = {
   tiktok: "/api/auth/tiktok",
   threads: "/api/auth/threads",
   youtube: "/api/auth/youtube",
+  pinterest: "/api/auth/pinterest",
   youtube_shorts: "/api/auth/youtube",
   mercadolivre: "/api/auth/mercadolivre",
 };

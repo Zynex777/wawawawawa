@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { diaSP, horarioSP, diasDesdeSP, diaCombina, LIMITE_POR_TIPO } from "@/lib/agenda";
 import { escolherModelo, gerarTexto, TOTAL_MODELOS } from "@/lib/textos";
+import { pinterestPausado } from "@/lib/pinterest";
 import { buscarOrigem, repostarNoCanal } from "@/lib/repostagem";
 
 const DIA_MS = 24 * 3600e3;
@@ -20,6 +21,8 @@ export async function elegiveisParaCanal(
   // YouTube só aceita vídeo; as outras redes aceitam vídeo ou foto
   const canalInfo = await prisma.canal.findUnique({ where: { id: canalId }, select: { rede: true } });
   const soVideo = Boolean(canalInfo?.rede?.startsWith("youtube"));
+  // Pinterest é o único canal em que a rotina também faz a PRIMEIRA publicação (vídeos ainda não postados lá)
+  const incluirNovos = canalInfo?.rede === "pinterest";
   const videos = await prisma.video.findMany({
     where: {
       usuarioId,
@@ -42,16 +45,34 @@ export async function elegiveisParaCanal(
     }
   }
 
+  // Vídeo que falhou nas últimas 24h não volta pra fila agora (evita repetir o mesmo erro a cada horário)
+  const falhouRecente = new Set<string>();
+  if (incluirNovos) {
+    const falhas = await prisma.postagem.findMany({
+      where: { canalId, status: "falhou", dataAgendada: { gt: new Date(agora.getTime() - DIA_MS) } },
+      select: { videoId: true },
+    });
+    for (const f of falhas as { videoId: string }[]) falhouRecente.add(f.videoId);
+  }
+
   // Conta em dias de calendário: o que saiu ontem já pode voltar hoje (com intervalo 1)
+  type V = (typeof videos)[number];
   return videos
     .filter(
-      (v: { id: string }) =>
+      (v) =>
         !ocupados.has(v.id) &&
-        ultimo.has(v.id) &&
-        (!somenteIds || somenteIds.includes(v.id)) &&
-        diasDesdeSP(ultimo.get(v.id)!, agora) >= intervaloDias
+        !falhouRecente.has(v.id) &&
+        (ultimo.has(v.id) ? diasDesdeSP(ultimo.get(v.id)!, agora) >= intervaloDias : incluirNovos) &&
+        (!somenteIds || somenteIds.includes(v.id))
     )
-    .sort((a: { id: string }, b: { id: string }) => ultimo.get(a.id)!.getTime() - ultimo.get(b.id)!.getTime());
+    // Os nunca publicados vêm primeiro (do mais antigo ao mais novo); depois quem foi publicado há mais tempo
+    .sort((a, b) => {
+      const na = !ultimo.has(a.id);
+      const nb = !ultimo.has(b.id);
+      if (na !== nb) return na ? -1 : 1;
+      if (na && nb) return a.criadoEm.getTime() - b.criadoEm.getTime();
+      return ultimo.get(a.id)!.getTime() - ultimo.get(b.id)!.getTime();
+    });
 }
 
 export type ResumoRotina = { iniciadas: number; publicadas: number; pendentes: number; falhas: number; adiadas: number };
@@ -81,7 +102,7 @@ export async function executarRotinas(agora: Date, maxPosts: number, prazo: numb
     if (!diaCombina(r, agora)) continue; // hoje não é dia dessa rotina (semanal, quinzenal, mensal...)
     const canais = await prisma.canal.findMany({
       where: { usuarioId: r.usuarioId, rede: { in: r.redes.split(",") }, conectado: true, suporte: "automatico" },
-    });
+    }).then((lista: any[]) => lista.filter((c) => !(c.rede === "pinterest" && pinterestPausado(c.config))));
     const slots = r.horarios
       .split(",")
       .map((h) => horarioSP(hoje, h.trim()))

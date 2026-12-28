@@ -5,6 +5,7 @@ import { publicarVideoTikTok } from "@/lib/tiktok";
 import { publicarVideoTelegram, publicarFotoTelegram } from "@/lib/telegram";
 import { publicarReel, publicarFoto, renovarToken as renovarIG } from "@/lib/instagram";
 import { publicarPost as publicarThreads, renovarToken as renovarTh } from "@/lib/threads";
+import * as pin from "@/lib/pinterest";
 import {
   enviarVideo as enviarVideoYoutube,
   gerarMetadados as metadadosYoutube,
@@ -30,6 +31,7 @@ export type VideoPublicacao = {
   urlImagem: string | null;
   produtoNome?: string;
   lojaId?: string | null;
+  linkAfiliado?: string | null;
 };
 
 export type ResultadoPublicacao =
@@ -76,6 +78,76 @@ async function tokenYoutube(canal: CanalPublicacao): Promise<string> {
       await prisma.canal.update({ where: { id: canal.id }, data: novo }).catch(() => {});
     }
   );
+}
+
+// Token do Pinterest (~30 dias): renova sozinho com o refresh_token
+export async function tokenPinterest(canal: CanalPublicacao): Promise<string> {
+  return pin.tokenValido(
+    { accessToken: canal.accessToken, refreshToken: canal.refreshToken ?? null, expiraEm: canal.expiraEm },
+    async (novo) => {
+      await prisma.canal.update({ where: { id: canal.id }, data: novo }).catch(() => {});
+    }
+  );
+}
+
+async function nomeLoja(lojaId?: string | null) {
+  if (!lojaId) return null;
+  return (await prisma.loja.findUnique({ where: { id: lojaId }, select: { nome: true } }).catch(() => null))?.nome ?? null;
+}
+
+// Pin de vídeo que estava processando: se o Pinterest já terminou, cria o Pin.
+export async function finalizarPendentePinterest(p: {
+  id: string;
+  externoId: string | null;
+  textoGerado: string | null;
+  dataAgendada: Date;
+  canal: CanalPublicacao;
+  video: { produtoNome: string; urlImagem: string | null; linkAfiliado: string; lojaId: string | null };
+}): Promise<"publicado" | "processando" | "falhou"> {
+  // Trava: só uma execução (cron ou tela) cria o Pin, pra não duplicar
+  const trava = await prisma.postagem.updateMany({ where: { id: p.id, status: "pendente" }, data: { status: "em_execucao" } });
+  if (trava.count === 0) return "processando";
+  const voltar = () => prisma.postagem.update({ where: { id: p.id }, data: { status: "pendente" } }).catch(() => {});
+  try {
+    const token = await tokenPinterest(p.canal);
+    const cfg = pin.lerConfig(p.canal.config);
+    if (!cfg.boardId) {
+      await prisma.postagem.update({ where: { id: p.id }, data: { status: "falhou", erro: "Nenhuma pasta (Board) escolhida no Pinterest." } });
+      return "falhou";
+    }
+    const m = await pin.estadoMidia(token, p.externoId!);
+    if (m.estado === "processando") {
+      if (Date.now() - p.dataAgendada.getTime() > 3 * 3600e3) {
+        await prisma.postagem.update({ where: { id: p.id }, data: { status: "falhou", erro: "O Pinterest não terminou de processar o vídeo em 3 horas. Publique de novo." } });
+        return "falhou";
+      }
+      await voltar();
+      return "processando";
+    }
+    if (m.estado === "falhou") {
+      await prisma.postagem.update({ where: { id: p.id }, data: { status: "falhou", erro: m.erro } });
+      return "falhou";
+    }
+    const montado = pin.montarPin({
+      nome: p.video.produtoNome,
+      texto: p.textoGerado ?? "",
+      linkAfiliado: p.video.linkAfiliado,
+      loja: await nomeLoja(p.video.lojaId),
+    });
+    const criado = await pin.criarPin(token, cfg.boardId, montado, { tipo: "video", mediaId: p.externoId!, capaUrl: p.video.urlImagem });
+    await prisma.postagem.update({
+      where: { id: p.id },
+      data: { status: "publicado", dataPostada: new Date(), publicadoId: criado.id, erro: null },
+    });
+    return "publicado";
+  } catch (e: any) {
+    if (e instanceof pin.ErroPinterest && e.temporario) {
+      await voltar();
+      return "processando";
+    }
+    await prisma.postagem.update({ where: { id: p.id }, data: { status: "falhou", erro: e?.message ?? "Falha ao criar o Pin" } });
+    return "falhou";
+  }
 }
 
 // Confere no YouTube se o vídeo já terminou de processar. Atualiza a postagem sozinho.
@@ -156,6 +228,31 @@ export async function publicarNoCanal(
         privacidade: privacidadeDoCanal(canal.config),
       });
       return { estado: "pendente", externoId: r.videoId };
+    }
+
+    // Pinterest: Pin de foto na hora; vídeo é enviado, processado e só então vira Pin
+    if (canal.rede === "pinterest") {
+      if (!tipo) return { estado: "falhou", erro: "O Pinterest precisa de uma foto ou de um vídeo do produto." };
+      const cfg = pin.lerConfig(canal.config);
+      if (!cfg.boardId) return { estado: "falhou", erro: "Escolha a pasta (Board) do Pinterest na tela Pinterest antes de publicar." };
+      const token = await tokenPinterest(canal);
+      const montado = pin.montarPin({
+        nome: video.produtoNome ?? "Oferta",
+        texto,
+        linkAfiliado: video.linkAfiliado,
+        loja: await nomeLoja(video.lojaId),
+      });
+      if (tipo === "foto") {
+        const criado = await pin.criarPin(token, cfg.boardId, montado, { tipo: "imagem", url: video.urlImagem! });
+        return { estado: "publicado", publicadoId: criado.id };
+      }
+      const mediaId = await pin.enviarVideo(token, video.urlArquivo!);
+      if (opcoes.aguardar === false) return { estado: "pendente", externoId: mediaId };
+      const m = await pin.esperarMidia(token, mediaId, 20000);
+      if (m.estado === "falhou") return { estado: "falhou", erro: m.erro ?? "O Pinterest recusou o vídeo" };
+      if (m.estado === "processando") return { estado: "pendente", externoId: mediaId };
+      const criado = await pin.criarPin(token, cfg.boardId, montado, { tipo: "video", mediaId, capaUrl: video.urlImagem });
+      return { estado: "publicado", publicadoId: criado.id };
     }
 
     if (canal.rede === "facebook" && canal.contaId && tipo) {

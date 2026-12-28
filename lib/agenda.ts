@@ -1,7 +1,7 @@
 // Horário de São Paulo (UTC-3 fixo, sem horário de verão desde 2019)
 const OFFSET_SP_H = 3;
 const REPUBLICAR_APOS_DIAS = 20;
-export const LIMITE_POR_TIPO = { threads: 500, telegram: 1024, default: 2000 } as const;
+export const LIMITE_POR_TIPO = { threads: 500, telegram: 1024, pinterest: 700, default: 2000 } as const;
 
 export function diaSP(agora: Date) {
   const s = new Date(agora.getTime() - OFFSET_SP_H * 3600e3);
