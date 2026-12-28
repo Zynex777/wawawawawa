@@ -15,6 +15,11 @@ export default function Painel() {
     { label: "Lojas cadastradas", valor: `${lojas.length}`, href: "/lojas" },
     { label: "Vídeos no banco", valor: `${videos.length}`, href: "/videos" },
     { label: "Postagens pendentes", valor: `${pendentes}`, href: "/historico" },
+    {
+      label: "PINTEREST",
+      valor: canais.find((c) => c.rede === "pinterest")?.conectado ? "Conectado" : "Conectar",
+      href: "/pinterest",
+    },
   ];
 
   return (
@@ -22,7 +27,7 @@ export default function Painel() {
       <h1 className="text-2xl font-bold">Painel</h1>
       <p className="mt-1 text-muted">Cole o link do produto, revise o vídeo e poste em todos os canais de uma vez.</p>
 
-      <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-5">
         {cartoes.map((c) => (
           <Link
             key={c.label}

@@ -196,3 +196,19 @@ Next.js 14 + TypeScript + Tailwind + Prisma + Supabase (Postgres + Storage) + ff
 
 ## Fotos para o vídeo (1 a 5)
 Na tela Importar você marca as fotos da loja e/ou adiciona fotos da galeria (máximo 5). A primeira é a principal; a lista inteira fica em `detalhes.imagens` e o "Gerar vídeo" usa essas fotos, na ordem.
+
+## Pinterest (API oficial v5)
+
+Tela **Pinterest** no menu: conectar conta, escolher/criar a pasta (Board), ligar/desligar a publicação automática, definir horários e frequência, e ver o histórico (concluído / erro / publicar de novo).
+
+**Configuração (uma vez):**
+1. Em https://developers.pinterest.com crie um app e copie o *App id* e o *App secret*.
+2. Em *Redirect URIs* do app coloque exatamente: `https://SEU-APP.vercel.app/api/auth/pinterest/callback`
+3. Na Vercel (Settings → Environment Variables) crie `PINTEREST_APP_ID` e `PINTEREST_APP_SECRET` e faça um novo deploy.
+4. Abra **Pinterest** no app → *Conectar com o Pinterest* → autorize → escolha a pasta.
+
+**Importante:** todo app novo começa com acesso **Trial**: os Pins criados só você enxerga (ou só valem na API de testes: `PINTEREST_API_BASE=https://api-sandbox.pinterest.com`). Para os Pins ficarem públicos é preciso pedir o acesso **Standard** no painel do Pinterest (eles pedem um vídeo mostrando o login e a criação de um Pin).
+
+**Como publica:** foto → Pin de imagem direto. Vídeo → o app envia o arquivo, o Pinterest processa (alguns minutos; o app termina sozinho no próximo ciclo) e então cria o Pin. Título = nome do produto (até 100), descrição até 800 com "🔗 Link de afiliado" e até 5 hashtags do nome/loja, e o link de afiliado no campo de link do Pin. Vídeo: MP4/MOV/M4V, 4 s a 15 min, até 2 GB. Imagem: JPEG, PNG, WEBP, GIF, BMP ou TIFF.
+
+A rotina do Pinterest usa o mesmo agendador (pg_cron) das outras redes: publica primeiro os produtos que ainda não foram pro Pinterest e depois repete os mais antigos, respeitando o intervalo em dias. Não precisa de SQL novo.

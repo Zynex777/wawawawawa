@@ -11,6 +11,7 @@ import {
   Send,
   History,
   CalendarDays,
+  Pin,
 } from "lucide-react";
 
 const itens = [
@@ -21,6 +22,7 @@ const itens = [
   { href: "/videos", label: "Vídeos", icon: Film },
   { href: "/programacoes", label: "Agenda", icon: CalendarDays },
   { href: "/postar", label: "Postar", icon: Send },
+  { href: "/pinterest", label: "Pinterest", icon: Pin },
   { href: "/historico", label: "Histórico", icon: History },
 ];
 
@@ -64,14 +66,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Bottom nav — mobile */}
-      <nav className="fixed inset-x-0 bottom-0 z-10 flex justify-around border-t border-line bg-paper/95 backdrop-blur md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-10 flex justify-around overflow-x-auto border-t border-line bg-paper/95 backdrop-blur md:hidden">
         {itens.map(({ href, label, icon: Icon }) => {
           const ativo = pathname === href;
           return (
             <Link
               key={href}
               href={href}
-              className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${
+              className={`flex min-w-[56px] flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${
                 ativo ? "text-cobalt" : "text-muted"
               }`}
             >

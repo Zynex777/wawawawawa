@@ -7,7 +7,7 @@ import { publicarVideoTikTok } from "@/lib/tiktok";
 import { publicarVideoTelegram, publicarFotoTelegram } from "@/lib/telegram";
 import { publicarReel, publicarFoto, renovarToken, statusContainer, publicarContainer } from "@/lib/instagram";
 import { montarLegendaComLink } from "@/lib/legenda";
-import { publicarNoCanal, finalizarPendenteYoutube } from "@/lib/publicar";
+import { publicarNoCanal, finalizarPendenteYoutube, finalizarPendentePinterest } from "@/lib/publicar";
 import { garantirBucketVideos } from "@/lib/supabase-admin";
 import { publicarPost as publicarThreads, finalizarPostPendenteComId as finalizarThreads, renovarToken as renovarThreads } from "@/lib/threads";
 
@@ -70,10 +70,10 @@ async function finalizarReelsPendentes(usuarioId: string) {
     where: {
       status: "pendente",
       externoId: { not: null },
-      canal: { rede: { in: ["instagram", "threads", "youtube", "youtube_shorts"] } },
+      canal: { rede: { in: ["instagram", "threads", "youtube", "youtube_shorts", "pinterest"] } },
       video: { usuarioId },
     },
-    include: { canal: true },
+    include: { canal: true, video: true },
     take: 5,
   });
 
@@ -82,6 +82,10 @@ async function finalizarReelsPendentes(usuarioId: string) {
       const token = p.canal.accessToken!;
       if (p.canal.rede === "youtube" || p.canal.rede === "youtube_shorts") {
         await finalizarPendenteYoutube(p);
+        continue;
+      }
+      if (p.canal.rede === "pinterest") {
+        await finalizarPendentePinterest(p);
         continue;
       }
       if (p.canal.rede === "threads") {
@@ -168,6 +172,17 @@ export async function POST(req: Request) {
           });
 
         try {
+          if (canal.rede === "pinterest") {
+            if (!conectado) return prisma.postagem.create({ data: { videoId, canalId: canal.id, status: "manual" } });
+            const r = await publicarNoCanal(canal, video, legendaComLink, { aguardar: true });
+            const base = { videoId, canalId: canal.id, textoGerado: legendaComLink };
+            if (r.estado === "publicado") {
+              return prisma.postagem.create({ data: { ...base, status: "publicado", dataPostada: new Date(), publicadoId: r.publicadoId ?? null } });
+            }
+            if (r.estado === "pendente") return prisma.postagem.create({ data: { ...base, status: "pendente", externoId: r.externoId } });
+            return prisma.postagem.create({ data: { ...base, status: "falhou", erro: r.erro } });
+          }
+
           if (canal.rede === "youtube" || canal.rede === "youtube_shorts") {
             if (!conectado) return prisma.postagem.create({ data: { videoId, canalId: canal.id, status: "manual" } });
             const r = await publicarNoCanal(canal, video, legendaComLink, { aguardar: false });

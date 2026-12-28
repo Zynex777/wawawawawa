@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { publicarNoCanal, finalizarPendenteYoutube } from "@/lib/publicar";
+import { publicarNoCanal, finalizarPendenteYoutube, finalizarPendentePinterest } from "@/lib/publicar";
 import { executarRotinas } from "@/lib/rotina";
 import { garantirBucketVideos } from "@/lib/supabase-admin";
 import { statusContainer, publicarContainer } from "@/lib/instagram";
 import { finalizarPostPendenteComId } from "@/lib/threads";
+import { pinterestPausado } from "@/lib/pinterest";
 import { processarRepost, ehTarefaRepost } from "@/lib/repostagem";
 
 export const dynamic = "force-dynamic";
@@ -33,8 +34,8 @@ async function executar(req: Request) {
 
   // 2) Termina os posts de Instagram/Threads que estavam processando a mídia
   const pendentes = await prisma.postagem.findMany({
-    where: { status: "pendente", externoId: { not: null }, canal: { rede: { in: ["instagram", "threads", "youtube", "youtube_shorts"] } } },
-    include: { canal: true },
+    where: { status: "pendente", externoId: { not: null }, canal: { rede: { in: ["instagram", "threads", "youtube", "youtube_shorts", "pinterest"] } } },
+    include: { canal: true, video: true },
     take: 10,
   });
   let finalizados = 0;
@@ -42,6 +43,10 @@ async function executar(req: Request) {
     try {
       if (p.canal.rede === "youtube" || p.canal.rede === "youtube_shorts") {
         if ((await finalizarPendenteYoutube(p)) === "publicado") finalizados++;
+        continue;
+      }
+      if (p.canal.rede === "pinterest") {
+        if ((await finalizarPendentePinterest(p)) === "publicado") finalizados++;
         continue;
       }
       const token = p.canal.accessToken!;
@@ -113,6 +118,16 @@ async function executar(req: Request) {
         data: { status: "falhou", erro: "Canal, produto ou texto não encontrado" },
       });
       resumo.falhas++;
+      continue;
+    }
+
+    // Pinterest com a publicação automática desligada: não publica; fica "pausada" até você publicar na tela Pinterest
+    if (canal.rede === "pinterest" && pinterestPausado(canal.config)) {
+      await prisma.postagem.update({
+        where: { id: tarefa.id },
+        data: { status: "pausada", erro: "A publicação automática do Pinterest está desligada." },
+      });
+      resumo.ignoradas++;
       continue;
     }
 
